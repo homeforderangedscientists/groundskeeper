@@ -12,6 +12,14 @@
 **Why:** An agent with no memory asks. An agent with stale memory acts — confidently, on last quarter's facts, with no tell that anything's wrong. The lookup the first agent would do is the one the second agent skips.
 **How to apply:** When you read a memory line and it's wrong, fix or delete it in the same turn. Not "I'll clean that up later." Later is the bug. Budget a memory pass at the end of every release, with a bias toward deletion.
 
+### A belief you've never probed is a hypothesis, not a memory
+**Why:** Worse than stale is *never-true*: memory, the instructions file, and PR descriptions will all confidently repeat a belief that was false at birth, because nothing in the loop re-tests standing beliefs — verification fires on changes. Case study: instructions file + auto-memory + weeks of PRs asserted branch protection; the first API call anyone ran returned `404: Branch not protected`. *"Both were lying. Not maliciously. Just confidently. For weeks."*
+**How to apply:** For any memory line asserting a *protection or property of the world* (branch rules, backups, monitoring, "X reads Y"), attach the probe — the command whose output proves it — and run it at write time and at audit time (see `audits.md`). No cheap probe? Mark the line explicitly unverified.
+
+### File your neighbor's scars, keyed to the trigger that will make them yours
+**Why:** Across a fleet of projects, the most valuable memory entries are bugs that haven't happened to you *yet* — a sibling repo hit them, and a nameable trigger (dependency bump, platform migration, copied config) will bring them to you. Case study: a sibling's WebSocket-at-import deploy failure, filed as theoretical, was retrieved as a live fix in a third repo two days later — *"we imported the cure with the disease."*
+**How to apply:** When a sibling project hits a bug whose cause you share, write the entry in *your* project's terms: trigger ("when we bump X past Y"), symptom, cure. New projects inherit the fleet's scars through their instructions files, the way they inherit its Dockerfiles.
+
 ### Save the why, not just the rule
 **Why:** A year from now, "always use X" is unfollowable when X conflicts with the new architecture. "Always use X because Y bit us in v4.0" lets future-you decide whether the rule still applies or whether the world moved on.
 **How to apply:** Every feedback memory needs a **Why** line and a **How to apply** line. Always. If you can't write the why, you don't understand the rule well enough to save it.
@@ -34,6 +42,10 @@
 **Why:** The first correction is a one-off. The second is a pattern. The third is the moment "I keep saying this" becomes "the system should enforce this." Promoting earlier wastes a skill slot on a fluke; promoting later means you've spent a week re-typing the same sentence. Three is the elbow of the curve.
 **How to apply:** Count your corrections. When you catch yourself typing the same correction into a fresh conversation for the third time, stop — that's the promotion line. Decide: skill, hook, or infrastructure change (rip out the thing that makes the old mistake possible).
 
+### Ship the cheap defense now; schedule the clean refactor for a quiet phase
+**Why:** For a drift-prone seam (two representations that must move in lockstep), the structural fix done *while something else is urgent* is done badly, and ignoring the seam is a production bug on a timer. Case study: a dual-maintained column list got an eight-line warning comment mid-release, then a `jsonb` refactor two releases later in a deliberately boring cycle — *"the cheap defense bought us the right time."*
+**How to apply:** Ship the cheapest thing that stops the next editor from stepping in the seam (loud comment at both sites, lint rule, assertion); file the structural fix with enough context to execute cold; actually do it in the next maintenance cycle. The comment is a bridge, not a destination. *Corollary:* rigor budgets are per-audience — debug tooling may take documented shortcuts user-facing code can't, "because their audience can read the source."
+
 ## When to promote vs when to duplicate
 
 Promotion has a cost: a shared abstraction is code every consumer becomes coupled to. Abstractions over code that isn't *actually* duplicated yet are worse than the duplication they claim to fix.
@@ -47,4 +59,5 @@ The test has two parts: (1) is the logic still finding its shape (duplicate) or 
 ## See also
 
 - `workspace.md` — the five layers (memory is one of them)
+- `audits.md` — the audit pass that re-runs the probes
 - `the-loop.md` — correct drift early, budget a memory pass per release

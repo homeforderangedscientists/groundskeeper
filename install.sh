@@ -28,6 +28,23 @@
 #   --force           — Overwrite every shipped file regardless of local
 #                       modifications. Destructive. Use with deliberation.
 #
+# Flags:
+#   --no-plugins      — Skip marketplace plugin dependencies. The playbooks
+#                       that layer on those plugins still read standalone,
+#                       but their skill pointers degrade to notes.
+#
+# Plugin dependencies:
+#   A complete environment includes the marketplace plugins the playbooks
+#   layer on (currently: superpowers, example-skills). The installer
+#   installs them via the `claude` CLI; in --update/--force mode it
+#   refreshes them. If the CLI isn't on PATH, it prints the manual
+#   commands and continues.
+#
+# Hooks:
+#   Hook scripts install to ~/.claude/hooks/ (manifest-tracked). Their
+#   registration in settings.json is additive and idempotent: added once
+#   if absent, never rewritten — settings.json is the user's file.
+#
 # Env vars:
 #   GROUNDSKEEPER_REPO    override repo URL (default: upstream)
 #   GROUNDSKEEPER_BRANCH  override branch (default: main)
@@ -38,12 +55,14 @@ set -euo pipefail
 # --- mode parsing -----------------------------------------------------------
 
 MODE="install"
+INSTALL_PLUGINS=1
 for arg in "$@"; do
   case "$arg" in
     --update) MODE="update" ;;
     --force)  MODE="force" ;;
+    --no-plugins) INSTALL_PLUGINS=0 ;;
     --help|-h)
-      sed -n '2,35p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'
+      sed -n '2,53p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*) echo "unknown flag: $arg (use --help)" >&2; exit 2 ;;
@@ -61,6 +80,19 @@ CACHE_DIR="${GROUNDSKEEPER_CACHE:-$HOME/.cache/groundskeeper}"
 START_MARKER="# <<< groundskeeper engineer+agent playbook >>>"
 END_MARKER="# <<< end groundskeeper >>>"
 MANIFEST="$CLAUDE_DIR/.groundskeeper-manifest"
+
+# Marketplace plugins that complete the environment (see playbooks/prereqs.md).
+# Format: "<plugin>|<marketplace-name>|<marketplace-source>"
+#
+#   superpowers    — required: five playbooks layer on its skills
+#   example-skills — recommended: carries webapp-testing (verify the running
+#                    app, not just tests), skill-creator (write a skill after
+#                    the third correction), mcp-builder, frontend-design;
+#                    upstream ships these only as one bundle
+PLUGIN_DEPS=(
+  "superpowers|superpowers-marketplace|obra/superpowers-marketplace"
+  "example-skills|anthropic-agent-skills|anthropics/skills"
+)
 
 # --- presentation -----------------------------------------------------------
 
@@ -239,6 +271,56 @@ while IFS= read -r -d '' src; do
   install_file "$src" "$CLAUDE_DIR/skills/$rel" "skills/$rel"
 done < <(find "$SRC_DIR/claude-config/skills" -type f -print0)
 
+# --- install hooks ------------------------------------------------------------
+#
+# Hook scripts are files (manifest-tracked like everything else); the
+# registration in settings.json is additive and idempotent — we never touch
+# settings.json if the hook is already registered, and never in --force mode
+# either (settings.json is the user's file, not a shipped file).
+
+if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
+  step "Installing hooks to $CLAUDE_DIR/hooks/"
+  mkdir -p "$CLAUDE_DIR/hooks"
+  for src in "$SRC_DIR/claude-config/hooks"/*; do
+    [[ -f "$src" ]] || continue
+    name="$(basename "$src")"
+    install_file "$src" "$CLAUDE_DIR/hooks/$name" "hooks/$name"
+    chmod +x "$CLAUDE_DIR/hooks/$name"
+  done
+
+  settings_json="$CLAUDE_DIR/settings.json"
+  guard_path="$CLAUDE_DIR/hooks/trust-boundaries-guard.sh"
+  if ! command -v python3 >/dev/null 2>&1; then
+    warn "python3 not found — cannot register hooks in settings.json"
+    info "register manually: add a PreToolUse Bash hook running $guard_path"
+  elif [[ -f "$settings_json" ]] && grep -qF "trust-boundaries-guard" "$settings_json"; then
+    info "hook registration (already in settings.json)"
+    uptodate=$((uptodate + 1))
+  else
+    if python3 - "$settings_json" "$guard_path" <<'PYEOF'
+import json, os, sys
+path, guard = sys.argv[1], sys.argv[2]
+settings = {}
+if os.path.exists(path):
+    with open(path) as f:
+        settings = json.load(f)
+entry = {"matcher": "Bash",
+         "hooks": [{"type": "command", "command": guard}]}
+settings.setdefault("hooks", {}).setdefault("PreToolUse", []).append(entry)
+with open(path, "w") as f:
+    json.dump(settings, f, indent=2)
+    f.write("\n")
+PYEOF
+    then
+      ok "hook registration (PreToolUse Bash guard added to settings.json)"
+      added=$((added + 1))
+    else
+      warn "hook registration failed — settings.json unreadable or invalid JSON"
+      info "register manually: add a PreToolUse Bash hook running $guard_path"
+    fi
+  fi
+fi
+
 # --- inject / update CLAUDE.md fragment -------------------------------------
 
 step "Updating $CLAUDE_DIR/CLAUDE.md"
@@ -323,6 +405,76 @@ else
   fi
 fi
 
+# --- plugin dependencies (marketplace) ---------------------------------------
+#
+# A complete environment includes the plugins the playbooks layer on. Every
+# claim below is probed, not assumed: "installed" means the plugin shows up
+# in `claude plugin list` after the command ran.
+
+missing_plugins=()
+
+plugin_installed() {
+  claude plugin list 2>/dev/null | grep -qi "$1"
+}
+
+marketplace_configured() {
+  claude plugin marketplace list 2>/dev/null | grep -qi "$1"
+}
+
+if [[ "$INSTALL_PLUGINS" == "0" ]]; then
+  step "Plugin dependencies (skipped — --no-plugins)"
+  for dep in "${PLUGIN_DEPS[@]}"; do
+    IFS='|' read -r plugin _ _ <<< "$dep"
+    skip "$plugin (not checked)"
+  done
+elif ! command -v claude >/dev/null 2>&1; then
+  step "Plugin dependencies"
+  warn "claude CLI not on PATH — cannot install marketplace plugins"
+  for dep in "${PLUGIN_DEPS[@]}"; do
+    IFS='|' read -r plugin _ _ <<< "$dep"
+    missing_plugins+=("$dep")
+  done
+else
+  step "Installing plugin dependencies"
+  for dep in "${PLUGIN_DEPS[@]}"; do
+    IFS='|' read -r plugin mkt_name mkt_src <<< "$dep"
+
+    if plugin_installed "$plugin"; then
+      if [[ "$MODE" == "update" || "$MODE" == "force" ]]; then
+        if claude plugin update "$plugin@$mkt_name" >/dev/null 2>&1; then
+          ok "plugin $plugin (updated)"
+          updated=$((updated + 1))
+        else
+          warn "plugin $plugin (installed, but update failed — try: claude plugin update $plugin@$mkt_name)"
+          uptodate=$((uptodate + 1))
+        fi
+      else
+        info "plugin $plugin (already installed)"
+        uptodate=$((uptodate + 1))
+      fi
+      continue
+    fi
+
+    if ! marketplace_configured "$mkt_name"; then
+      if claude plugin marketplace add "$mkt_src" >/dev/null 2>&1; then
+        ok "marketplace $mkt_name (added from $mkt_src)"
+      else
+        warn "marketplace $mkt_name — failed to add from $mkt_src"
+        missing_plugins+=("$dep")
+        continue
+      fi
+    fi
+
+    if claude plugin install "$plugin@$mkt_name" >/dev/null 2>&1 && plugin_installed "$plugin"; then
+      ok "plugin $plugin (installed)"
+      added=$((added + 1))
+    else
+      warn "plugin $plugin — install failed"
+      missing_plugins+=("$dep")
+    fi
+  done
+fi
+
 # --- summary ----------------------------------------------------------------
 
 total=$((added + updated + uptodate + kept + preserved + forced))
@@ -347,8 +499,15 @@ echo
 echo "Next steps:"
 echo "  - Restart Claude Code to pick up changes."
 echo "  - Read $CLAUDE_DIR/playbooks/INDEX.md for the task-to-playbook map."
-echo "  - Install the ${BOLD}superpowers${RESET} plugin if not present — five playbooks depend on it."
-echo "    See $CLAUDE_DIR/playbooks/prereqs.md."
+if [[ ${#missing_plugins[@]} -gt 0 ]]; then
+  echo "  - ${YELLOW}${BOLD}Missing plugin dependencies${RESET} — five playbooks depend on them"
+  echo "    (see $CLAUDE_DIR/playbooks/prereqs.md). Install manually:"
+  for dep in "${missing_plugins[@]}"; do
+    IFS='|' read -r plugin mkt_name mkt_src <<< "$dep"
+    echo "      claude plugin marketplace add $mkt_src"
+    echo "      claude plugin install $plugin@$mkt_name"
+  done
+fi
 echo
 if [[ "$MODE" == "install" && $kept -gt 0 ]]; then
   echo "To refresh kept files:"

@@ -1,6 +1,6 @@
 # Agent Playbooks — Index
 
-Rule-first extracts from the engineer-agent and DevOps playbooks, sized for agent context windows. Load the topic you need, not the whole book. Each playbook is 30–80 lines of imperatives with a `Why` and `How to apply`; no narrative, no field notes.
+Rule-first extracts from the engineer-agent playbook (second edition) and the DevOps playbook, sized for agent context windows. Load the topic you need, not the whole book. Each playbook is 30–110 lines of imperatives with a `Why` and `How to apply`; no narrative, no field notes. The practice is model- and harness-portable — see `models-and-harnesses.md` if you are not running in Claude Code.
 
 **If you are an agent:** read this index, pick the playbooks that apply to your task, and load them. Cross-references between playbooks are fine — follow them when the task straddles topics.
 
@@ -8,16 +8,19 @@ Rule-first extracts from the engineer-agent and DevOps playbooks, sized for agen
 
 ## Engineer + agent (how to work with me)
 
-- [mental-models.md](mental-models.md) — How to think about me: cold-start briefing, delegate the task not the understanding, where my judgment is strong vs weak.
-- [workspace.md](workspace.md) — CLAUDE.md vs memory vs skills vs hooks vs settings.json: which layer each kind of knowledge belongs in.
-- [the-loop.md](the-loop.md) — First conversation + the core loop: brainstorm → plan → TDD → verify → commit → retro. Nested cycles.
-- [memory-and-skills.md](memory-and-skills.md) — Memory hygiene (four types, stale-is-worse-than-none) and when to promote a correction into a skill.
-- [verification.md](verification.md) — Load-bearing. "Tests pass" ≠ "feature works." Evidence before assertions. Verify in the environment that matters.
-- [trust-boundaries.md](trust-boundaries.md) — Blast radius, scoped authorization, investigate-not-delete.
-- [failure-modes.md](failure-modes.md) — Six failure shapes (plus the human-antecedent closing note) + the rescue protocol when the partnership is broken.
-- [parallel-agents.md](parallel-agents.md) — Fan-out rules, worktrees, merge points, subagent accountability.
-- [plan-quality.md](plan-quality.md) — No placeholders, 5-minute steps, cover the spec, descope explicitly.
-- [retros.md](retros.md) — Second load-bearing chapter, paired with verification. Write them in voice, at cycle close and after surprises, with an extractable lesson.
+- [mental-models.md](mental-models.md) — How to think about me: cold-start briefing, delegate the task not the understanding, where my judgment is strong vs weak, agent-authored content as a first draft of the world.
+- [models-and-harnesses.md](models-and-harnesses.md) — What changes across models (Claude/GPT/GLM/Qwen) and harnesses (Claude Code/Codex/opencode/Cursor), and what never does. The layer-mapping table; model tier by shape of work; verify harness claims.
+- [workspace.md](workspace.md) — Instructions file vs memory vs skills vs hooks vs harness config: which layer each kind of knowledge belongs in. Manual fallbacks for automated rails.
+- [the-loop.md](the-loop.md) — First conversation + the core loop: explore → brainstorm → plan → TDD → verify → commit → retro. Elicitation. Nested cycles.
+- [memory-and-skills.md](memory-and-skills.md) — Memory hygiene (four types, stale-is-worse-than-none, beliefs carry probes, neighbor's scars) and when to promote a correction into a skill.
+- [verification.md](verification.md) — Load-bearing. "Tests pass" ≠ "feature works." Evidence before assertions. The revert question. Verify the wire, not the fixture. Verify in the environment that matters.
+- [trust-boundaries.md](trust-boundaries.md) — Blast radius, scoped authorization, investigate-not-delete, secrets hygiene, pre-registered experiments on non-negotiables.
+- [diagnosis.md](diagnosis.md) — Build the lab before the fix. Read the trace before believing the issue. Hunt a fixed bug's siblings. Exploration mode ≠ production mode.
+- [failure-modes.md](failure-modes.md) — Seven failure shapes (plus the human-antecedent closing note) + the rescue protocol when the partnership is broken.
+- [parallel-agents.md](parallel-agents.md) — Fan-out rules, worktrees, merge points, two-stage review, subagent accountability, isolating report-only fleets.
+- [plan-quality.md](plan-quality.md) — No placeholders, 5-minute steps, cover the spec and match the codebase, predict the failing output, descope explicitly.
+- [audits.md](audits.md) — Scheduled audits, claims downstream of code, the seam-diffing agent fleet, probe the gate.
+- [retros.md](retros.md) — Second load-bearing chapter, paired with verification. Write them in voice, at cycle close and after surprises, with an extractable lesson. Arc-not-tag; write the reversal down.
 
 ## DevOps (making the pipeline boring)
 
@@ -33,14 +36,19 @@ Task-to-playbook map for common situations:
 | Task | Load these |
 |---|---|
 | Implementing a feature | `the-loop.md`, `plan-quality.md`, `verification.md` |
-| Debugging an unexpected bug | `verification.md`, `failure-modes.md` |
+| Debugging an unexpected bug | `verification.md`, `diagnosis.md`, `failure-modes.md` |
+| A bug class that keeps coming back | `diagnosis.md` |
 | Running parallel agents | `parallel-agents.md`, `plan-quality.md` |
 | Writing a retro | `retros.md` |
 | Something destructive (delete, force-push, drop) | `trust-boundaries.md`, `failure-modes.md` |
+| Handling credentials / secrets in-session | `trust-boundaries.md`, `devops-gotchas.md` |
 | Setting up a new project | `pipeline-foundation.md`, `workspace.md`, `ci-and-release.md` |
 | Deploying | `deploy-and-health.md`, `devops-gotchas.md`, `verification.md` |
 | Fixing CI | `ci-and-release.md`, `devops-gotchas.md` |
 | Correcting drift mid-session | `the-loop.md`, `memory-and-skills.md` |
+| Auditing (security, docs-truth, visual) or probing protections | `audits.md`, `parallel-agents.md` |
+| Pre-code product elicitation | `the-loop.md`, `mental-models.md` |
+| Running in a non-Claude harness or switching models | `models-and-harnesses.md`, `workspace.md` |
 
 ## Conflict resolution
 

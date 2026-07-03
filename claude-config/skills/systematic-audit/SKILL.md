@@ -1,0 +1,50 @@
+---
+name: systematic-audit
+description: Use when running an audit (security, docs-truth, visual, dependency), when a few weeks have passed since the last one, when publishing outward claims (README, privacy policy, marketing copy), or when a "protection" (branch rules, backups, monitoring, rate limits) has never been tested. Scheduled audits, the seam-diffing agent fleet, claims-downstream-of-code, probe-the-gate.
+user-invocable: true
+argument-hint: "[audit type: security | docs-truth | visual | dependency | all]"
+---
+
+# Systematic Audit
+
+Load `~/.claude/playbooks/audits.md` for the full playbook.
+
+A reviewer checks that a change is correct. An auditor asks what's wrong with what's already shipped — including what's already *written*. Whole defect categories generate no bug reports; they're found only by deciding to look.
+
+## Apply when
+
+- Scheduling or running an audit pass (security, visual, docs-truth, accessibility, dependency)
+- Publishing or editing outward claims: README, privacy policy, marketing copy, PRD
+- A protection is being *relied on* that has never been probed
+- It's been a few weeks since anyone diffed the written record against reality
+
+## The audit fleet (seam-diffing)
+
+Dispatch a small parallel fleet of **report-only** agents, each in an **isolated checkout** (see `parallel-agents-topology` — report-only is a job description, not a sandbox):
+
+1. **Docs-vs-code** — every claim in README/docs/policy: still true? Command output or citation per claim.
+2. **Security posture** — protections list, probe each; defaults direction (`trust-boundaries`); secrets in history; header/comment claims grepped against actual consumers.
+3. **Debt & dependencies** — manifest vs lockfile drift, outdated pins, licenses, dead config.
+4. **DevOps** — CI gates still gating, deploy manifest current, health endpoints honest, monitoring actually observed (fire a test error through it).
+
+Each agent reports ~1–2k words; synthesize to one screen; file *everything* as tickets; fix in a themed cycle. Case-study numbers: four agents, ten minutes, eighteen issues. *"The rot itemizes faster than it accumulates if you measure it at all."*
+
+## Claims must be downstream of code
+
+Before publishing any outward claim, verify it against the running system. Aspirational text formatted as fact is a liability for exactly as long as it's unimplemented (a policy once claimed backups never purchased and analytics never installed). When the PRD and the code disagree, fix the side a user can verify first. If you want to publish something better, build it first.
+
+## Probe the gate
+
+A protection you've never tested is a protection you don't have — a working gate and a missing one look identical until the day it matters. For each believed protection, run the probe that proves it:
+
+- Branch protection → the API call that returns the protection object (one project's returned `404: Branch not protected` after weeks of confident documentation)
+- Backups → a test restore
+- Rate limits → a request that should be limited
+- Alerts/error tracking → a deliberate error that should arrive
+- "X reads header Y" → the grep that finds the consumer
+
+Attach each probe command to the belief (memory / instructions file) so the next audit re-runs it mechanically. A protection with no possible probe counts as absent in risk decisions.
+
+## What the human keeps
+
+The fleet mechanizes the seams. Two things stay human: the *decision to look* (no bug report will ever request an audit), and the *reading of the findings* (which ticket matters, which "accessible but ugly" is actually ugly). Taste surfaces — visual consistency, voice, UX seams — get walked by the human, both themes, both form factors.

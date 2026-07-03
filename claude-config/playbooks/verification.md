@@ -8,7 +8,15 @@
 
 ### "Tests pass" is not "feature works." Verify the feature
 **Why:** Tests verify the code under test, not the user-visible behavior of the system. A suite can be 100% green while the feature is broken because no test exercised the wire between the parts.
-**How to apply:** For UI work, open a browser. For deploy work, hit the live endpoint. For data work, query the data. For API work, read the response *body*, not just the status code. If "done" lives behind a screen, look at the screen. **Infrastructure migrations** specifically need tests on the *interaction* pipeline, not just the *data* pipeline — when you swap a foundation layer (data layer, auth layer, router, state management), the test gap is always on the interaction side because the unit tests were written for the old substrate's assumptions.
+**How to apply:** For UI work, open a browser. For deploy work, hit the live endpoint. For data work, query the data. For API work, read the response *body*, not just the status code. If "done" lives behind a screen, look at the screen. **Infrastructure migrations** specifically need tests on the *interaction* pipeline, not just the *data* pipeline — when you swap a foundation layer (data layer, auth layer, router, state management), the test gap is always on the interaction side because the unit tests were written for the old substrate's assumptions. **Check what each assertion would tolerate** — a green test guarding a weaker property than the invariant (value equality where the invariant is reference identity; `toEqual` where it must be `toBe`) is theater in miniature.
+
+### Would these tests pass if the change were reverted?
+**Why:** The sharpest known instrument for separating verification from verification theater. Case study: E2E tests for an nginx routing fix all passed — by hitting the backend and the dev server directly, bypassing nginx, the layer being fixed. Reverted, all green.
+**How to apply:** Ask it for every test attached to a change, out loud, at review time. If the answer is yes: rename the test to what it honestly pins, and add a verification in the layer the change actually lives in (often the post-deploy smoke test). Reviewers of delegated work ask it as a standing check.
+
+### When a value crosses a layer boundary, verify the wire, not the fixture
+**Why:** Some delivery properties are *structurally invisible* to unit tests — not undertested, unverifiable at that layer. A log-capture fixture reads records before the formatter that discards them; code review can't see the compose file that never forwards the env var. Case study: 40/40 green, and the mandatory manual-integration task found both production-killers in an afternoon — the feature was "entirely correct in code review and entirely broken in production."
+**How to apply:** When a value crosses a boundary (middleware→formatter, env→orchestrator→container, service→sidecar), the plan includes a wire-level integration task as a first-class step: run the real stack, capture the actual emitted artifact, compare to the claim. Not extra credit — the only layer that can answer the question.
 
 ### Evidence before assertions. Always
 This is the core gate in `superpowers:verification-before-completion` — load that skill for enforcement. The playbook-level point: prose summaries of test results ("tests pass") are indistinguishable from hallucinated test results. Paste the command and its output, or it didn't happen.
@@ -21,18 +29,19 @@ This is the core gate in `superpowers:verification-before-completion` — load t
 **Why:** Local-passing + CI-failing is the single most expensive failure mode in most projects' histories. Cache backends differ. Databases differ. Node versions differ. Serialization paths differ. "Local green" only proves the code works against the specific lies your laptop tells.
 **How to apply:** If the change touches anything that runs in CI or production, run it there before claiming done. If you can't reproduce CI's environment locally, that's the bug — fix the parity gap, then verify. This is the same rule the DevOps playbook pins as "dev == prod." See `deploy-and-health.md`.
 
-### Health checks must check health, not "is the process running"
+### Health checks must check health — and observability must be observed
 **Why:** A 200 from `/health` doesn't mean the database is reachable — it means nginx is awake. A health check that can't detect a downed dependency is a status check cosplaying as a health check, and the worst thing it can do is succeed during an outage.
-**How to apply:** Health checks must verify actual dependencies (DB ping, Redis ping, downstream reachability) and return them in the response body, with the build SHA, so verifiers can confirm they hit the right endpoint and the right version. **Split status from health** — a lightweight `/health` for load balancers, a full `/api/v1/health` for deploy verification. See `deploy-and-health.md`.
+**How to apply:** Health checks must verify actual dependencies (DB ping, Redis ping, downstream reachability) and return them in the response body, with the build SHA, so verifiers can confirm they hit the right endpoint and the right version. **Split status from health** — a lightweight `/health` for load balancers, a full `/api/v1/health` for deploy verification. See `deploy-and-health.md`. **And verify the observability observes:** a case study's error tracker was CSP-blocked into silence for five releases — the security release disarmed the smoke alarm. Fire a deliberate test error through the pipe periodically; nothing downstream of a dead instrument ever complains.
 
 ## The verification checklist (before claiming done)
 
 1. **Name the claim.** "I'm claiming that [specific user-visible behavior] works."
 2. **Pick the evidence that actually tests that claim.** Unit tests? Integration tests? A real browser session? A curl against prod?
-3. **Run it in the environment the claim is about.** Local for local claims, CI for CI claims, production for production claims.
+3. **Run it in the environment the claim is about.** Local for local claims, CI for CI claims, production for production claims. Test with the rudest client you support (native clients don't send the polite headers browsers do); for "we no longer talk to X" claims, the evidence is the network log, not the screenshot.
 4. **Paste the command and its output.** Not a summary. The actual output.
 5. **Compare the output to the claim.** Does it prove the claim, or something adjacent?
-6. **If step 5 is "adjacent," go back to step 2.**
+6. **Ask: would this evidence look the same with the change reverted?** If yes, it isn't evidence of the change.
+7. **If step 5 or 6 fails, go back to step 2.**
 
 ## Pins
 
@@ -41,10 +50,14 @@ This is the core gate in `superpowers:verification-before-completion` — load t
 - *If your local doesn't run what CI runs, your local green is a lie.*
 - *If your health check can't say what's broken, it can't say anything's healthy.*
 - *The right evidence for the wrong claim is still theater.*
+- *A test that would pass with the change reverted is not a test of the change.*
+- *Unit tests verify the contract at the unit's edge. Delivery happens past the edge — go look at the wire.*
+- *An unobserved observer is a prop. Fire a test flare through it now and then.*
 - *When the second fix fails the same way as the first, stop fixing and start diagnosing.*
 
 ## See also
 
 - `retros.md` — paired chapter; verification catches the failure, retros convert it into a rule
+- `diagnosis.md` — when verification fails repeatedly, build the lab
 - `deploy-and-health.md` — health endpoint structure
 - `failure-modes.md` — what to do when you notice the verification gap mid-loop

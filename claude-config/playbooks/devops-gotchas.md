@@ -1,6 +1,6 @@
 # DevOps Gotchas
 
-> Twenty-five traps from the DevOps playbook's Hall of Fame. Severity legend: 🟥 will ship you, 🟧 will burn an afternoon, 🟨 good to know.
+> Thirty traps from the DevOps playbook's Hall of Fame. Severity legend: 🟥 will ship you, 🟧 will burn an afternoon, 🟨 good to know.
 
 ## Most likely to ship you (🟥) — read these first
 
@@ -48,6 +48,14 @@ const isAdmin = session.user.app_metadata?.role === 'admin'
 ```
 Audit every admin check in your codebase the day you add the first one.
 
+### 26. `certbot --standalone` renewal silently loses the port-80 race against nginx 🟥
+A cert originally issued with `--standalone` renews by binding port 80 — which nginx already holds. `certbot renew` then fails quietly on a timer for weeks until the cert expires in production.
+**Fix:** reissue with the nginx or webroot authenticator; prove renewal with `sudo certbot renew --dry-run` *while nginx is running*; have a daily job alarm when the *served* cert is within ~20 days of expiry. And verify the fix the same way — a renewal config change you haven't dry-run is a belief, not a fix.
+
+### 30. `supabase-js` (and similar SDKs) can require a `WebSocket` global at import time 🟥
+Newer client versions construct a realtime client at import; serverless Node runtimes (e.g. Node 20 on Netlify/Lambda) have no `WebSocket` global, so a healthy-looking deploy 502s on first invocation. The bundle compiles clean and lies about it.
+**Fix:** polyfill (`import 'ws'`-based shim) or pin the client below the breaking version — and when one project in your fleet hits this, file the memory keyed to the *other* projects' next dependency bump. A clean SPA deploy does not prove the API is alive: curl the endpoint.
+
 ## Will burn an afternoon (🟧)
 
 ### 9. GitHub default branch vs git-flow 🟧
@@ -91,6 +99,18 @@ A deploy that adds a startup check for a new env var / secret / config / databas
 ### 19. Netlify Edge Function sandbox restrictions (Track B) 🟧
 Netlify Edge Functions run in a Deno sandbox stricter than `deno run` locally. **`Deno.readFile()` is blocked.** Code that loads fonts, static assets, or JSON config from the function's own filesystem will fail in production with no clear error — the function crashes silently or returns an opaque 500.
 **Fix:** fetch fonts and static assets from a CDN URL at runtime instead of bundling them with the function. Same restriction applies to Cloudflare Workers and Vercel Edge Functions.
+
+### 27. Docker compose derives its project name from the directory — worktrees collide 🟧
+Two checkouts of the same repo (e.g. a git worktree next to the main clone) run `docker compose up` and fight over the same host ports, or silently create a second parallel stack, because compose namespaces by directory name. One case-study session lost 45 minutes to this.
+**Fix:** pass an explicit `--project-name <project>` and point the worktree at the main checkout's env with `--env-file` — or rebuild just the service under test into the main stack instead of running a second one.
+
+### 28. A `public/_redirects` file outranks `netlify.toml` redirects 🟧
+Netlify's file-based redirects take precedence over the TOML config. A bare catch-all in `_redirects` will eat your `/api/v1/*` proxy rules — the API 404s or serves SPA HTML while the config looks correct. The trap fires hardest on the *third* near-identical project, when muscle memory says the pattern is proven and nobody diffs the routing layer.
+**Fix:** when a "known-good pattern" misbehaves in a new repo, diff every routing input — including files the pattern never mentions.
+
+### 29. Platform CLIs can return truncated secret values and exit zero 🟧
+One case study watched `netlify env:get` return a 20-character slice of a 64-character secret; the downstream function correctly rejected it, and the *code* took the blame for an hour.
+**Fix:** when a sourced secret is rejected, verify its **length** (and prefix) before doubting the consumer — `echo -n "$SECRET" | wc -c`, never `echo "$SECRET"`. Secrets never get printed to the transcript; see `trust-boundaries.md`.
 
 ## Good to know (🟨)
 

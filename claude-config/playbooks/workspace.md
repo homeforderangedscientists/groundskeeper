@@ -19,8 +19,9 @@ Each row is a layer. The failure mode is always *the wrong thing in the wrong ro
 ### Your pipeline is a precondition, not a feature
 **Why:** Every discipline in these playbooks silently assumes CI catches mechanical failures quickly and deploys are automated. When that breaks, the human gets pulled into the mechanics layer and the craft layer goes dark.
 **How to apply:** If the pipeline is flaky, fix it before adopting the other disciplines. Health endpoints that report real dependencies + build SHA, blue-green deploys with automated rollback, lint/test/scan on every push, conventional commits, Docker parity dev↔prod. *You are done when the pipeline is boring.* See `pipeline-foundation.md` and `deploy-and-health.md`.
+*Clause:* **every automated rail needs a rehearsed manual fallback.** The pipeline is built from SaaS that fails at the worst moment (one case study's CI provider refused all jobs over a billing dispute on ship day; an hour later the issue tracker's tier cap blocked filing the regression it had found). For each rail — CI, deploy, tracking, secrets — be able to answer "how do I do this by hand today?", and keep a tracker-independent path for persisting a found bug. *Automation you can't bypass is a dependency you can't survive.*
 
-### CLAUDE.md is for facts that don't change. Memory is for facts that do
+### The instructions file (CLAUDE.md / AGENTS.md) is for facts that don't change. Memory is for facts that do
 **Why:** CLAUDE.md is loaded every conversation. A stale line there is invisible — it looks like truth forever. A stale memory line is one update away from being fixed.
 **How to apply:** Architecture, tech stack, conventions, file layout → CLAUDE.md. Sprint state, current cycle ID, the gotcha you learned this afternoon → memory.
 
@@ -38,5 +39,6 @@ Each row is a layer. The failure mode is always *the wrong thing in the wrong ro
 
 ## See also
 
+- `models-and-harnesses.md` — the layer names in other harnesses; keep knowledge repo-portable
 - `memory-and-skills.md` — what goes in which memory type, when to promote to a skill
 - `the-loop.md` — first conversation discipline

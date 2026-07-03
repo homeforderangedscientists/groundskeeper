@@ -8,16 +8,14 @@ For task-specific guidance, load the relevant playbook from `~/.claude/playbooks
 
 ## Core rules (always-on)
 
+- **Explore before you plan.** Run the greps, check the migration state, read the schema before writing any plan — the plan is not the codebase, and the codebase knows things the plan doesn't. See `~/.claude/playbooks/the-loop.md`.
 - **Bootstrap with the smallest context that contains the answer.** Don't dump the whole repo into the window — hand over the load-bearing files and let the agent pull more if it asks.
 - **Correct drift in message 2, not message 50.** Corrections early are nearly free; corrections late mean rewriting turns built on top of the drift. If an agent does something you don't want, stop and say so — then ask whether the correction should become a memory entry.
-- **Evidence before assertions.** Never accept "tests pass" or "deploy succeeded" without the command output pasted in. Prose summaries are indistinguishable from hallucinations. See `~/.claude/playbooks/verification.md`.
+- **Evidence before assertions.** Never accept "tests pass" or "deploy succeeded" without the command output pasted in. Prose summaries are indistinguishable from hallucinations. And ask: would these tests pass if the change were reverted? See `~/.claude/playbooks/verification.md`.
+- **Written context is an amplifier, not a witness.** A belief you've never probed is a hypothesis — for any claimed protection (branch rules, backups, monitoring), run the command that proves it. See `~/.claude/playbooks/audits.md`.
 - **Skipped retros compound.** Write a retro at every cycle close or right after a surprise. Every retro ends with one sentence the next loop can extract as a rule. See `~/.claude/playbooks/retros.md`.
 - **Every agent failure has a human antecedent.** Before fixing the agent, check upstream — did you skip the brainstorm, skip the retro, accept prose as evidence, or let a correction slide?
 
-## Superpowers plugin
+These playbooks are written to be portable: any capable model (Claude, GPT, GLM, Qwen) in any harness (Claude Code, Codex, opencode, Cursor) can follow them. Read `CLAUDE.md` as "the instructions file" and `settings.json` as "the harness config" — the mapping table is in `~/.claude/playbooks/models-and-harnesses.md`.
 
-Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) layer on top of the `superpowers` plugin. Install superpowers first, or those playbooks' Prereq pointers will degrade to notes. See `~/.claude/playbooks/prereqs.md`.
-
-## Skills installed alongside
-
-The install also adds task-triggered skills under `~/.claude/skills/`: `retrospective`, `retro-discipline`, `plan-quality-rubric`, `verification-semantics`, `parallel-agents-topology`, `failure-modes-diagnosis`, and four `devops-*` skills. Each is a thin pointer into the corresponding playbook.
+Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) layer on the `superpowers` plugin; task-triggered skills installed alongside self-trigger from their descriptions. Dependency manifest: `~/.claude/playbooks/prereqs.md`.

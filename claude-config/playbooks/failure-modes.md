@@ -1,6 +1,6 @@
 # Failure Modes & Recovery
 
-> If you're reading this, something is on fire. That's fine. Six failure modes follow, easiest to recognize first, most dangerous last. Find the one that matches, do the fix. None is terminal.
+> If you're reading this, something is on fire. That's fine. Seven failure modes follow, easiest to recognize first, most dangerous last. Find the one that matches, do the fix. None is terminal.
 
 ## Failure mode 1 — The agent went off the rails
 
@@ -24,7 +24,7 @@
 
 **Symptoms:** Three deploys, three plausible fixes, zero movement in the error. Each fix "worked" (didn't crash) but the bug is still there.
 **What's happening:** The root cause is misdiagnosed. I'm fixing a plausible thing that isn't the actual thing, and the symptom is unchanged because the real bug is somewhere else entirely.
-**The fix:** Stop touching code. Dump raw state. Ask: *what's actually in this payload?* *Which endpoint am I hitting?* *What does the log say at the moment of failure?* When the second fix fails the same way as the first, the root cause is misdiagnosed — stop fixing and start diagnosing. See `verification.md` — *The Health Check That Wasn't* is the canonical version of this mistake.
+**The fix:** Stop touching code. Dump raw state. Ask: *what's actually in this payload?* *Which endpoint am I hitting?* *What does the log say at the moment of failure?* When the second fix fails the same way as the first, the root cause is misdiagnosed — stop fixing and start diagnosing. See `verification.md` — *The Health Check That Wasn't* is the canonical version of this mistake. If this bug *class* has bitten before, see `diagnosis.md`: build the lab, read the trace instead of re-reasoning about source.
 
 ## Failure mode 5 — The agent confidently lies about state
 
@@ -38,6 +38,12 @@
 **What's happening:** The *shape of the collaboration* has a hidden shared-state dimension your coordination model didn't anticipate. Worktrees share git state across the filesystem boundary. Parallel agents share `node_modules`. The bug belongs to the topology, not to any agent.
 **The fix:** Change the shape, not the prompts. If file boundaries aren't clear, draw them. If worktrees are being used as a coordination strategy, use file-boundary parallelism inside a single worktree instead. See `parallel-agents.md` — the v6→v7 pivot is the canonical version of this. *Pin: fix the topology, not the discipline.*
 
+## Failure mode 7 — The workspace lies about state
+
+**Symptoms:** Everyone — me, the docs, the memory, *you* — agrees on a fact about the system, and the fact is false. The branch is protected (it isn't — `404: Branch not protected`). The middleware reads that header (grep finds zero consumers). The migration guide's "actual cause" section describes a cause that wasn't.
+**What's happening:** The first six are failures of *doing*; this one is a failure of *knowing*. Written context — memory, instructions files, comments, runbooks — is an amplifier: it repeats what it was given, with perfect confidence, forever. Nothing in the loop re-tests standing beliefs; verification fires on *changes*. I'm not hallucinating — I'm faithfully citing a source that was wrong at birth.
+**The fix:** Probes, not corrections. Enumerate the load-bearing beliefs (protections, integrations, "X reads Y") and run the command that would prove each: the API call showing the protection object, the grep finding the consumer, the test error arriving in the tracker. Attach the probe to the belief so audits re-run it. See `audits.md` and `memory-and-skills.md`. *Pin: written context is an amplifier, not a witness. Only a command output is a witness.*
+
 ## Closing note — every agent failure has a human antecedent
 
 Before you walk away with a prompt to fix, check upstream. Every failure above has a human-side twin, and the twin is usually where the cycle started.
@@ -46,6 +52,7 @@ Before you walk away with a prompt to fix, check upstream. Every failure above h
 - You skipped the retro because "nothing to learn" — twin to *produces slop*.
 - You accepted "tests pass" as evidence because the verify-and-paste ritual is boring — twin to *confidently lies about state*.
 - You promoted a correction to a CLAUDE.md note instead of a skill because a note is five seconds — twin to *can't be trusted with anything important*.
+- You wrote the claim down without running the probe, because writing is faster than verifying — twin to *the workspace lies about state*.
 
 The antecedent is almost always cheaper to fix than the symptom, and fixing the symptom without the antecedent just reschedules the failure. *Pin: every agent failure has a human antecedent. Look for it before you blame the model.*
 
@@ -55,7 +62,7 @@ If you just came in to find the partnership in the bad shape — trust collapsed
 
 ### In the next hour
 1. Pick one small scoped task — something that can finish today.
-2. Run the full loop on it (brainstorm, plan, TDD, verify, commit). Every step, in order, no shortcuts.
+2. Run the full loop on it (explore, brainstorm, plan, TDD, verify, commit). Every step, in order, no shortcuts.
 3. Stop using me for anything you can't verify in 5 minutes. Write that rule down.
 4. Audit memory files. Bias toward deletion. Stale memory is worse than no memory.
 
@@ -74,6 +81,8 @@ If you just came in to find the partnership in the bad shape — trust collapsed
 ## See also
 
 - `verification.md` — the load-bearing discipline behind failures 3–5
+- `diagnosis.md` — the lab-building discipline behind failure 4
+- `audits.md` — the probe cadence behind failure 7
 - `the-loop.md` — running the full loop is the structural fix for 1, 2, 4, 6
 - `parallel-agents.md` — specifically for failure mode 6
 - `trust-boundaries.md` — for destructive-action near-misses

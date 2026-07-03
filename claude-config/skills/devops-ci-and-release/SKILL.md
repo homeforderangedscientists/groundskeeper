@@ -20,7 +20,7 @@ Every gate in CI must answer a specific claim and fail loudly when the claim bre
 
 - **test** — unit + integration, ideally with race detection if the language supports it
 - **lint** — code style, dead code, obvious bugs
-- **scan** — secrets, vulnerable dependencies, license violations
+- **scan** — secrets, vulnerable dependencies, license violations (pre-merge, the harness's built-in `/security-review` covers the branch diff; the CI gate is what makes scanning non-negotiable)
 - **actionlint** — validates the CI workflow files themselves (catches bash-in-yaml bugs before they hit main)
 - **docker build** — if the project ships a container, CI builds it. A Dockerfile that doesn't build is the same as code that doesn't compile.
 

@@ -1,6 +1,6 @@
 ---
 name: failure-modes-diagnosis
-description: Use when the agent-human partnership feels off — repeated wrong fixes, slop accumulating, drift, verification theater, or unexplained parallel-agent conflicts. Six failure shapes and a rescue protocol for when the partnership has broken.
+description: Use when the agent-human partnership feels off — repeated wrong fixes, slop accumulating, drift, verification theater, unexplained parallel-agent conflicts, or confident beliefs that turn out false. Seven failure shapes and a rescue protocol for when the partnership has broken.
 ---
 
 # Failure Modes Diagnosis
@@ -9,7 +9,7 @@ Load `~/.claude/playbooks/failure-modes.md` for the full diagnosis and rescue pr
 
 Every failure below has a human-side twin. **Check upstream before blaming the model.**
 
-## The six failure shapes
+## The seven failure shapes
 
 ### 1. Loops on the same wrong fix
 **Shape:** two or more attempts at the same problem, each confidently asserted, each producing the same broken result. **Fix:** stop re-attempting; return to diagnosis. The premise is wrong, not the execution. *Human twin:* accepting each "I've fixed it" without running the thing.
@@ -28,6 +28,9 @@ Every failure below has a human-side twin. **Check upstream before blaming the m
 
 ### 6. Partnership architecture is wrong
 **Shape:** agents are good but the result is bad — merge conflicts, races, interleavings, shared-state bugs. **Fix:** change the shape, not the prompts. If file boundaries aren't clear, draw them. If worktrees are being used as a coordination strategy, use file-boundary parallelism inside a single worktree instead. See `parallel-agents-topology`. *Pin: fix the topology, not the discipline.*
+
+### 7. The workspace lies about state
+**Shape:** everyone — agent, docs, memory, human — agrees on a fact that was never true. "The branch is protected" (`404: Branch not protected`). "The middleware reads that header" (grep: zero consumers). **Fix:** probes, not corrections. Run the command that would prove each load-bearing belief; attach the probe to the belief so audits re-run it. See `systematic-audit`. *Human twin:* wrote the claim down without running the probe, because writing is faster than verifying. *Pin: written context is an amplifier, not a witness.*
 
 ## Every failure has a human antecedent
 

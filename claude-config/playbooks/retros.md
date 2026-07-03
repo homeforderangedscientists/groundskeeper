@@ -39,6 +39,10 @@ Not every retro needs all five. A one-day hotfix might be three sentences and a 
 **Why:** All three need different things — future-you needs the full story, teammates need the context they missed, the agent needs a clean extractable lesson. All three can get what they need from the same document if you include the lesson explicitly, not just as something implied by the narrative.
 **How to apply:** Every retro ends with "what we'd do differently" — a sentence, not a section. That sentence is what I extract. That's what you'll Ctrl-F for next month. It doesn't have to be long, it has to be explicit. The story is for humans; the explicit lesson is for everyone, including the agent that hasn't read the story.
 
+### The retro unit is the arc, not the tag — and when a retro was wrong, write the reversal down
+**Why:** At real velocity, three same-day patch releases are one story, not three; forcing a retro per tag produces padding, and padding teaches the team that retros are paperwork. And retros can encode *wrong* lessons: a case study's v1.0 retro celebrated marketing claims that the next three patches had to reverse — a retro that praises a mistake feeds the mistake into the next loop with a retro's authority.
+**How to apply:** Batch same-arc tags into one retro — the arc rule is a license to batch, never a license to skip the consolidation. When later work reverses something an earlier retro praised, say so explicitly: what we said, why we now think otherwise, and the principle. *"Sometimes it's 'we got it wrong, here's what we did instead, and here's the principle.'"* And keep writing the boring ones: *"The retro is boring because the work was on schedule. We should not stop writing the boring ones."*
+
 ## Retro template
 
 ```md
@@ -68,6 +72,8 @@ Not every retro needs all five. A one-day hotfix might be three sentences and a 
 - *The retro is the latch between cycles. No retro, no latch, no cumulative learning.*
 - *The anatomy is the scaffold that frees the voice.*
 - *Every retro ends with one sentence the agent can extract.*
+- *Batch retros by arc, never skip the consolidation.*
+- *The retro directory is a lab notebook, not a trophy case — its value is that it's true, including about itself.*
 
 ## See also
 

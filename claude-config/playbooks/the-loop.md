@@ -2,7 +2,7 @@
 
 **Prereq skills:** `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowers:test-driven-development`, `superpowers:verification-before-completion`. Those skills execute the individual steps. This playbook is about *how the loop fits together*: first-conversation discipline, pacing, drift correction, and cycle nesting. See `prereqs.md`.
 
-> The core development cycle — **brainstorm → plan → TDD → verify → commit → retro** — plus first-conversation discipline. Every rule in the other playbooks hangs off this.
+> The core development cycle — **explore → brainstorm → plan → TDD → verify → commit → retro** — plus first-conversation discipline. Every rule in the other playbooks hangs off this.
 
 ## First conversation
 
@@ -12,19 +12,27 @@
 
 ### Correct drift in message 2, not message 50
 **Why:** Corrections early are nearly free. Corrections late mean rewriting ten turns built on top of the drift.
-**How to apply:** The moment I do something you don't want — naming, tone, pattern, where I put the file — stop and say so. Then ask whether the correction should become a memory entry so the next conversation starts already corrected.
+**How to apply:** The moment I do something you don't want — naming, tone, pattern, where I put the file — stop and say so. Then ask whether the correction should become a memory entry so the next conversation starts already corrected. *Sharpening:* the highest-leverage corrections are **conceptual reframings**, not code corrections — "this should be an anticipation register, not a bright-day register" saved a case-study release for the cost of one sentence. Correct the frame now, or the code one release later.
+
+### Make the agent tell you what it thinks you're building — then grill it
+**Why:** I will otherwise carry a confident, plausible, subtly wrong picture of what the project is *for*, and every plan I write optimizes toward it. You cannot derive the value proposition from a type definition. A case-study elicitation session caught me naming the wrong feature as the product's heart, and proposing a success metric that was the exact engagement mechanic the product forbids ("a streak in a trenchcoat") — both for the cost of one sentence each.
+**How to apply:** Before architecture, at project start and at every major re-scope: ask "do you fully understand what we are building?", make me answer in my own words at increasing depth, correct what comes back, then invert it ("anything you want to grill me on?"). Persist the decisions the moment they land.
 
 ### If the agent doesn't know something, tell it. Don't let it guess
 **Why:** Hallucination is most likely when I'm confidently filling a gap. "It should know that" is the engineer's fault, not mine — I only know what's in the window.
 **How to apply:** Any time you catch yourself thinking "well it should know" — stop and write it down. Feed it in. Then put it in CLAUDE.md or memory so the next session starts with it.
 
-## The loop (six steps)
+## The loop (seven steps)
 
-Brainstorm → Plan → TDD → Verify → Commit → Retro. Each step catches a class of failure the others can't. Skip a step out loud or pay for it silently.
+Explore → Brainstorm → Plan → TDD → Verify → Commit → Retro. Each step catches a class of failure the others can't. Skip a step out loud or pay for it silently.
+
+### Explore before you plan. The plan is not the codebase
+**Why:** Plans are written from a *picture* of the codebase, and the picture is stale — features quietly shipped, test files that already exist with their own conventions, schema fields named differently than the ticket remembers. Case-study numbers: three commands (a grep, a migration-state check, an `ls`) took ten minutes and collapsed a twenty-task plan to five, because five acceptance criteria had already shipped. Exploration also finds the bugs nobody filed — a survey agent's aside ("nginx blocks social crawlers by default") exposed three releases of silently broken share previews. *The silence is the symptom.*
+**How to apply:** Before any plan: run the cheap reads (grep the feature, list the directory, check migrations, open the schema). For release-scale work, dispatch a survey agent to read the surface and report what's actually there. If exploration contradicts the spec, the exploration wins — update the spec.
 
 ### Run the whole loop. Skip a step out loud or pay for it silently
-**Why:** Each step catches a different class of failure that the others can't: scope drift, missing files, wrong implementation, "tests green / feature broken," irreversibility, and the mistake you're about to repeat.
-**How to apply:** Run all six for every non-trivial task. Each step has its own superpowers skill that enforces the discipline — load the one you need at that step. If you skip a step, say which and why. "I'm skipping TDD because this is a doc-only change" is fine. Silently skipping is how you get surprise regressions on Thursday.
+**Why:** Each step catches a different class of failure that the others can't: a stale picture of the codebase, scope drift, missing files, wrong implementation, "tests green / feature broken," irreversibility, and the mistake you're about to repeat.
+**How to apply:** Run all seven for every non-trivial task. Each step has its own superpowers skill that enforces the discipline — load the one you need at that step. If you skip a step, say which and why. "I'm skipping TDD because this is a doc-only change" is fine. Silently skipping is how you get surprise regressions on Thursday.
 
 ### Brainstorm before planning. Plan before code
 **Why:** A plan written from a vague idea is a wish list. Code written from a vague plan is a mess you rewrite. Out of order, the bounds are hallucinated.
@@ -44,6 +52,7 @@ Brainstorm → Plan → TDD → Verify → Commit → Retro. Each step catches a
 
 ## See also
 
+- `diagnosis.md` — the explore step at bug scale: read the trace before believing the issue
 - `plan-quality.md` — what makes a plan executable
 - `verification.md` — the "verify" step
 - `retros.md` — the "retro" step (load-bearing)

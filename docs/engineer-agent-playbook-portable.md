@@ -1,5 +1,7 @@
 # The Engineer + Agent Playbook
 
+> **Superseded (2026-07):** this is the first edition, preserved for reference. The current edition — updated with two new case studies, three new chapters (the model and the harness, diagnosis, audits), and twenty-seven new rules, and generalized for non-Claude models and non-Claude-Code harnesses — is [engineer-agent-playbook-v2.md](engineer-agent-playbook-v2.md).
+
 > A field manual for partnering an engineer with a coding agent. Drawn from real scar tissue accumulated across four very differently-shaped efforts: a full-stack web application shipped over two years, a server built almost entirely by parallel agents against external specs, a high-velocity web app that shipped nine major versions in three days, and a community-data web app driven by explicit security and visual audit passes.
 >
 > Between them: Python and Go and TypeScript backends, React and vanilla frontends, twenty-four releases on one project and nine in three days on another, teams ranging from two humans to a dozen parallel agents. All four are referenced throughout; you do not need access to any of them — every story this playbook relies on is told in full, right here. Written to be useful to humans *and* to agents loaded with this file as context.

@@ -17,6 +17,8 @@ Three triggers — any one is enough:
 
 Do **not** write retros on calendar intervals divorced from the work. A weekly retro with nothing to say teaches the team that retros are performance, not learning.
 
+**The arc rule:** the retro unit is the narrative arc, not the git tag. Three same-day patch releases are one story — batch them into one retro, provided the consolidation actually happens. A license to batch is never a license to skip. And keep writing the boring ones: *"The retro is boring because the work was on schedule. We should not stop writing the boring ones."*
+
 ## Why this matters
 
 Skipped retros compound. Every cycle that ships without a retro re-discovers the same mistake on the next cycle. The retro is the latch between cycles.
@@ -34,6 +36,10 @@ Use as a scaffold, not a template. Scale to what the cycle actually produced.
 ## The extractable lesson rule
 
 Every retro ends with one explicit sentence — "what we'd do differently." Not implied by the narrative. Stated. That sentence is what the agent extracts and what future-you searches for.
+
+## When a retro was wrong
+
+Retros can encode wrong lessons — one case study's v1.0 retro celebrated marketing claims the next three patches had to reverse. When later work reverses something an earlier retro praised, the new retro says so explicitly: what we said, why we now think otherwise, and the principle. The retro directory is a lab notebook, not a trophy case — its value is that it's true, including about itself.
 
 ## Complementary skill
 

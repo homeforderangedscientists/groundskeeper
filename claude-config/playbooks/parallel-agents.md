@@ -16,7 +16,15 @@
 
 ### Designate merge points explicitly; update them last
 **Why:** The hardest part of parallel agent work isn't the parallel code — it's the few shared files every agent has to touch: the config registry, the main entrypoint, the integration test, the dependency manifest. If every agent edits those in parallel, you get conflicts by construction.
-**How to apply:** Two-phase plan. **Phase 1:** parallel work that touches *only* each agent's own files. **Phase 2:** a single-threaded pass that updates each merge-point file with every agent's integration. The file map becomes a contract with two columns: *owned by an agent* and *merge point*. No file can be in both. Phase 1 is fan-out; phase 2 is the merge-point pass. Mixing them is where conflicts come from.
+**How to apply:** Two-phase plan. **Phase 1:** parallel work that touches *only* each agent's own files. **Phase 2:** a single-threaded pass that updates each merge-point file with every agent's integration. The file map becomes a contract with two columns: *owned by an agent* and *merge point*. No file can be in both. Phase 1 is fan-out; phase 2 is the merge-point pass. Mixing them is where conflicts come from. *Clause:* the merge pass ends with reading the diff against the commit message — the controller owns the history's truthfulness, and a wave commit whose message describes half its contents is a lie the bisect will surface later.
+
+### Review delegated work in two stages, with reviewers who don't trust the implementer
+**Why:** One review pass holding both "does this do what the spec asked?" and "is this good code?" lets the first question eat the second — and a reviewer who starts from the implementer's summary inherits the implementer's blind spots. Case-study standing practice: spec-compliance reviewer, then code-quality reviewer, *"neither trusting the implementer's report."* Three passes caught three *different* failure modes.
+**How to apply:** After a subagent or wave reports done, dispatch two reviewers in sequence, neither fed the implementer's self-assessment. **Spec-compliance:** reads spec + diff; is every requirement delivered, and does the verification witness it? (This is where "would these tests pass if reverted?" gets asked — see `verification.md`.) **Code-quality:** reads the diff cold; what is wrong now or will be wrong someday? (This pass catches the reference-identity assertions, the leaky `try/finally`, the regex faithfully ported from a config that never worked.) The human integrates the three reports.
+
+### Isolate even the "read-only" agents
+**Why:** An agent dispatched to *report* still runs tools, and tools touch state — package managers rewrite manifests, test runners write caches. Case study: a four-agent report-only audit fleet left a phantom `package.json` version downgrade in the shared working tree, discovered days later. "Report-only" describes the assignment, not the side effects.
+**How to apply:** Give fan-out agents — auditors and surveyors included — a disposable checkout or worktree, or at minimum a `git status` check before and after the fleet runs. A modified tree after a "read-only" pass is unexplained state: investigate or revert before it rides along in someone's commit.
 
 ### Worktrees are workspaces, not stashes — and they are not a coordination strategy
 **Why:** Worktrees rot when they outlive their task. Worse, they look like they isolate parallel agents but the git state underneath them is *shared* — they isolate the filesystem, not branches, refs, HEAD, or merge state. Five agents in five worktrees on five feature branches are all operating against the same underlying git database, and without an explicit coordination layer they will step on each other's branches, cross-contaminate commits, and produce orphaned refs.
@@ -54,9 +62,13 @@ Before dispatching more than one agent:
 - *Isolate context with worktrees; isolate work with file boundaries.*
 - *Dispatch to compress process, not to avoid reading the result.*
 - *The interface you design before the parallel work begins is the coordination protocol the parallel work runs on.*
+- *Nobody grades their own homework: spec reviewer checks the claim, quality reviewer checks the future.*
+- *"Report-only" is a job description, not a sandbox. Give the fleet its own copy of the world.*
 
 ## See also
 
 - `failure-modes.md` — failure mode 6 (partnership architecture wrong)
+- `models-and-harnesses.md` — model-tier choice for dispatched work
+- `audits.md` — the report-only audit fleet pattern
 - `plan-quality.md` — the file map is part of the plan
 - `the-loop.md` — nested cycles around parallel releases

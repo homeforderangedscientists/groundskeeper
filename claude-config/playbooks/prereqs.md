@@ -24,10 +24,13 @@ If any skill here is renamed, retired, or replaced upstream, update this manifes
 These stand alone — no external skill duplicates their content:
 
 - `mental-models.md`
+- `models-and-harnesses.md`
 - `workspace.md`
 - `memory-and-skills.md`
 - `trust-boundaries.md`
+- `diagnosis.md`
 - `failure-modes.md`
+- `audits.md`
 - `pipeline-foundation.md`
 - `ci-and-release.md`
 - `deploy-and-health.md`
@@ -35,9 +38,27 @@ These stand alone — no external skill duplicates their content:
 
 ## Installing the superpowers plugin
 
+The groundskeeper installer installs superpowers automatically (from `obra/superpowers-marketplace`, via the `claude` CLI) and refreshes it on `--update`. To install or verify it manually:
+
+```bash
+claude plugin marketplace add obra/superpowers-marketplace
+claude plugin install superpowers@superpowers-marketplace
+claude plugin list   # probe — the belief isn't real until this shows it
+```
+
 The superpowers plugin ships skills under the `superpowers:` namespace. On Claude Code it installs into `~/.claude/plugins/`. The plugin also provides `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md` entry files, so the same skills are reachable from Gemini CLI, Copilot CLI, and any agent that honors `AGENTS.md`.
 
 If you run these playbooks *without* the superpowers plugin, the partial-overlap playbooks still read standalone — the Prereq blocks degrade to a note, not a break. The content that lives in the skill (evidence-gate enforcement, brainstorm facilitation, etc.) will simply not be applied.
+
+## Recommended companions (installed by default)
+
+Not playbook dependencies — no Prereq pointer degrades without them — but the groundskeeper installer includes them because they serve playbook rules directly:
+
+| Plugin | Source | Serves |
+|---|---|---|
+| `example-skills` | `anthropics/skills` (marketplace: `anthropic-agent-skills`) | `webapp-testing` → verify the running app, not just tests (`verification.md`); `skill-creator` → write a skill after the third correction (`memory-and-skills.md`); `mcp-builder`, `frontend-design` ride along |
+
+Upstream ships `example-skills` as one bundle; individual skills can't be installed separately. Disable unwanted ones via `/plugin`.
 
 ## Update protocol
 
