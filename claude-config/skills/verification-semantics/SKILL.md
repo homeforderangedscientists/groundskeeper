@@ -32,6 +32,8 @@ A 200 from `/health` doesn't mean the database is reachable — it means nginx i
 ### Infrastructure migrations need interaction-pipeline tests
 When you swap a foundation layer (data layer, auth layer, router, state management), the test gap is always on the interaction side because the unit tests were written for the old substrate's assumptions. Run the user-visible path in a real environment after any foundation change.
 
+Worked example — a rejected verification and the accepted one that replaced it, checklist applied to both: [examples/verification-transcript.md](examples/verification-transcript.md).
+
 ## The checklist before claiming done
 
 1. **Name the claim.** "I'm claiming that [specific user-visible behavior] works."

@@ -16,6 +16,6 @@ For task-specific guidance, load the relevant playbook from `~/.claude/playbooks
 - **Skipped retros compound.** Write a retro at every cycle close or right after a surprise. Every retro ends with one sentence the next loop can extract as a rule. See `~/.claude/playbooks/retros.md`.
 - **Every agent failure has a human antecedent.** Before fixing the agent, check upstream — did you skip the brainstorm, skip the retro, accept prose as evidence, or let a correction slide?
 
-These playbooks are written to be portable: any capable model (Claude, GPT, GLM, Qwen) in any harness (Claude Code, Codex, opencode, Cursor) can follow them. Read `CLAUDE.md` as "the instructions file" and `settings.json` as "the harness config" — the mapping table is in `~/.claude/playbooks/models-and-harnesses.md`.
+These playbooks are written to be portable: any capable model (Claude, GPT, GLM, Qwen) in any harness (Claude Code, Codex, opencode, Cursor) can follow them. Read `CLAUDE.md` as "the instructions file" and `settings.json` as "the harness config" — the mapping table is in `~/.claude/playbooks/models-and-harnesses.md`, and the tier-downgrade dials are in `~/.claude/playbooks/model-calibration.md`.
 
 Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) layer on the `superpowers` plugin; task-triggered skills installed alongside self-trigger from their descriptions. Dependency manifest: `~/.claude/playbooks/prereqs.md`.

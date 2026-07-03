@@ -45,6 +45,19 @@ A protection you've never tested is a protection you don't have — a working ga
 
 Attach each probe command to the belief (memory / instructions file) so the next audit re-runs it mechanically. A protection with no possible probe counts as absent in risk decisions.
 
+## Run sheet
+
+The judgment above, as steps. Do them in order; don't skip silently.
+
+1. **Name the audit type and scope** in one sentence: which repo(s), which claims, which protections. Write it down before dispatching anything.
+2. **Enumerate the beliefs to probe.** Grep the instructions file, memory, README, and policy docs for assertions about protections or properties ("protected", "backed up", "monitored", "rate limit", "reads header"). Each becomes a line: *belief → probe command → expected output*.
+3. **Run every probe. Paste every output.** A belief with no output next to it is unverified, and says so in the report.
+4. **Dispatch the fleet** — up to four report-only agents (docs-vs-code, security posture, debt & dependencies, DevOps), each told: report findings as `claim | evidence | severity`, cite a command output or file:line per finding, change nothing.
+5. **Isolate the fleet**: disposable checkout or worktree per agent; if sharing the tree, capture `git status --porcelain` before dispatch and diff it after. Any delta is itself a finding.
+6. **Synthesize to one screen.** Dedupe, rank by blast radius, file *everything* as tickets — including the ones you'll never fix; unfixed-and-filed beats undiscovered.
+7. **Attach each surviving probe to its belief** (memory / instructions file) so the next audit re-runs it mechanically.
+8. **Close with a retro line**: what rotted since last audit, and which seam it hid in.
+
 ## What the human keeps
 
 The fleet mechanizes the seams. Two things stay human: the *decision to look* (no bug report will ever request an audit), and the *reading of the findings* (which ticket matters, which "accessible but ugly" is actually ugly). Taste surfaces — visual consistency, voice, UX seams — get walked by the human, both themes, both form factors.

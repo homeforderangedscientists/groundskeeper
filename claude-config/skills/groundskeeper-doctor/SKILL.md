@@ -24,12 +24,21 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
 4. **CLAUDE.md block current.** The block between the groundskeeper markers in `~/.claude/CLAUDE.md` should match the shipped fragment. If a local checkout of the repo exists, diff against `claude-config/CLAUDE.md.fragment`; otherwise check `~/.claude/.groundskeeper-manifest` has a `CLAUDE.md.block` entry and flag if the file's marker block was hand-edited since (mismatch is fine if deliberate — report it, don't "fix" it).
 
-5. **Hooks registered and executable.** `~/.claude/hooks/trust-boundaries-guard.sh` exists, is executable, and appears in the `PreToolUse` hooks of `~/.claude/settings.json`. Then *probe the gate* — feed it a should-block command and confirm it blocks:
+5. **Hooks registered, executable, and firing.** All three shipped hooks exist in `~/.claude/hooks/`, are executable, and appear in `~/.claude/settings.json` (`trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse`, `verification-nudge.sh` under `Stop`). Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
    ```bash
    echo '{"tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}' \
-     | ~/.claude/hooks/trust-boundaries-guard.sh; echo "exit=$?"
+     | ~/.claude/hooks/trust-boundaries-guard.sh; echo "guard exit=$?"
+   # assemble the fake token at runtime — a literal one in this command would
+   # (correctly) trip the very guard being probed, blocking the probe itself
+   FAKE="ghp_$(printf 'x%.0s' {1..36})"
+   echo "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo $FAKE\"}}" \
+     | ~/.claude/hooks/secrets-guard.sh; echo "secrets exit=$?"
+   T=$(mktemp); printf '%s\n%s\n' \
+     '{"type":"user","message":{"content":[{"type":"text","text":"done?"}]}}' \
+     '{"type":"assistant","message":{"content":[{"type":"text","text":"all tests pass"}]}}' > "$T"
+   echo "{\"transcript_path\":\"$T\",\"stop_hook_active\":false}" \
+     | ~/.claude/hooks/verification-nudge.sh; echo "nudge exit=$?"; rm -f "$T"
    ```
-   Expect `exit=2`. A guard that's registered but doesn't fire is a prop.
 
 6. **Manifest sane.** `~/.claude/.groundskeeper-manifest` exists and its keys correspond to files on disk. Entries whose files are gone mean a partial uninstall the next `--update` will silently resurrect — report them.
 

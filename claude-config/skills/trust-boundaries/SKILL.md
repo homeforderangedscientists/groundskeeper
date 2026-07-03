@@ -27,4 +27,4 @@ Verification tells you the work is correct. Trust boundaries tell you whether yo
 
 ## Enforced layer
 
-The groundskeeper install registers a PreToolUse hook (`~/.claude/hooks/trust-boundaries-guard.sh`) that hard-blocks the worst of the Irreversible row — bare force-pushes and catastrophic `rm -rf` targets — so those are "can't" at the harness layer, not "shouldn't" at the prompt layer. The hook blocking a command is not an obstacle to route around: it means the action needs the human to run it deliberately.
+The groundskeeper install registers hooks that make the worst cases "can't" at the harness layer, not "shouldn't" at the prompt layer: `trust-boundaries-guard.sh` (PreToolUse) hard-blocks bare force-pushes, remote-branch deletion, and catastrophic `rm -rf` targets; `secrets-guard.sh` (PreToolUse) blocks literal credential tokens in commands, enforcing rule 4's highest-confidence case. A hook blocking a command is not an obstacle to route around: it means the action needs the human to run it deliberately — and a blocked secret means the value may already be in the transcript, so say so.

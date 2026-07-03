@@ -7,7 +7,7 @@ argument-hint: "[plan file or plan to check]"
 
 # Plan Quality Rubric
 
-Load `~/.claude/playbooks/plan-quality.md` for the full rubric and template. Apply these checks to the current plan before execution.
+Load `~/.claude/playbooks/plan-quality.md` for the full rubric and template. Apply these checks to the current plan before execution. Worked example of a plan that passes all seven checks (with annotations): [examples/passing-plan.md](examples/passing-plan.md) — when a plan's shape is wrong, compare against it before rewriting.
 
 ## The seven checks
 

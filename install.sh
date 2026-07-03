@@ -288,36 +288,49 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     chmod +x "$CLAUDE_DIR/hooks/$name"
   done
 
+  # Registrations: "<script>|<event>|<matcher>" (empty matcher = event-level
+  # hook, e.g. Stop). Idempotency key is the script filename.
+  HOOK_REGS=(
+    "trust-boundaries-guard.sh|PreToolUse|Bash"
+    "secrets-guard.sh|PreToolUse|Bash"
+    "verification-nudge.sh|Stop|"
+  )
+
   settings_json="$CLAUDE_DIR/settings.json"
-  guard_path="$CLAUDE_DIR/hooks/trust-boundaries-guard.sh"
   if ! command -v python3 >/dev/null 2>&1; then
     warn "python3 not found — cannot register hooks in settings.json"
-    info "register manually: add a PreToolUse Bash hook running $guard_path"
-  elif [[ -f "$settings_json" ]] && grep -qF "trust-boundaries-guard" "$settings_json"; then
-    info "hook registration (already in settings.json)"
-    uptodate=$((uptodate + 1))
+    info "register manually per claude-config/hooks/* header comments"
   else
-    if python3 - "$settings_json" "$guard_path" <<'PYEOF'
+    for reg in "${HOOK_REGS[@]}"; do
+      IFS='|' read -r script event matcher <<< "$reg"
+      hook_path="$CLAUDE_DIR/hooks/$script"
+      if [[ -f "$settings_json" ]] && grep -qF "$script" "$settings_json"; then
+        info "hook registration $script (already in settings.json)"
+        uptodate=$((uptodate + 1))
+        continue
+      fi
+      if python3 - "$settings_json" "$hook_path" "$event" "$matcher" <<'PYEOF'
 import json, os, sys
-path, guard = sys.argv[1], sys.argv[2]
+path, hook, event, matcher = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 settings = {}
 if os.path.exists(path):
     with open(path) as f:
         settings = json.load(f)
-entry = {"matcher": "Bash",
-         "hooks": [{"type": "command", "command": guard}]}
-settings.setdefault("hooks", {}).setdefault("PreToolUse", []).append(entry)
+entry = {"hooks": [{"type": "command", "command": hook}]}
+if matcher:
+    entry["matcher"] = matcher
+settings.setdefault("hooks", {}).setdefault(event, []).append(entry)
 with open(path, "w") as f:
     json.dump(settings, f, indent=2)
     f.write("\n")
 PYEOF
-    then
-      ok "hook registration (PreToolUse Bash guard added to settings.json)"
-      added=$((added + 1))
-    else
-      warn "hook registration failed — settings.json unreadable or invalid JSON"
-      info "register manually: add a PreToolUse Bash hook running $guard_path"
-    fi
+      then
+        ok "hook registration $script ($event${matcher:+ $matcher} added to settings.json)"
+        added=$((added + 1))
+      else
+        warn "hook registration $script failed — settings.json unreadable or invalid JSON"
+      fi
+    done
   fi
 fi
 

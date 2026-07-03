@@ -4,12 +4,13 @@ Rule-first extracts from the engineer-agent playbook (second edition) and the De
 
 **If you are an agent:** read this index, pick the playbooks that apply to your task, and load them. Cross-references between playbooks are fine — follow them when the task straddles topics.
 
-**Skill dependencies:** Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) assume the `superpowers` plugin is installed. See `prereqs.md` for the full manifest and update protocol. The other nine playbooks stand alone.
+**Skill dependencies:** Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) assume the `superpowers` plugin is installed. See `prereqs.md` for the full manifest and update protocol. The other thirteen playbooks stand alone.
 
 ## Engineer + agent (how to work with me)
 
 - [mental-models.md](mental-models.md) — How to think about me: cold-start briefing, delegate the task not the understanding, where my judgment is strong vs weak, agent-authored content as a first draft of the world.
 - [models-and-harnesses.md](models-and-harnesses.md) — What changes across models (Claude/GPT/GLM/Qwen) and harnesses (Claude Code/Codex/opencode/Cursor), and what never does. The layer-mapping table; model tier by shape of work; verify harness claims.
+- [model-calibration.md](model-calibration.md) — The downgrade checklist: which dials move when the model tier drops (step size, fan-out, bootstrap, delegation altitude) and which never do (evidence). Trust shifts from the model to the gates.
 - [workspace.md](workspace.md) — Instructions file vs memory vs skills vs hooks vs harness config: which layer each kind of knowledge belongs in. Manual fallbacks for automated rails.
 - [the-loop.md](the-loop.md) — First conversation + the core loop: explore → brainstorm → plan → TDD → verify → commit → retro. Elicitation. Nested cycles.
 - [memory-and-skills.md](memory-and-skills.md) — Memory hygiene (four types, stale-is-worse-than-none, beliefs carry probes, neighbor's scars) and when to promote a correction into a skill.
@@ -49,6 +50,7 @@ Task-to-playbook map for common situations:
 | Auditing (security, docs-truth, visual) or probing protections | `audits.md`, `parallel-agents.md` |
 | Pre-code product elicitation | `the-loop.md`, `mental-models.md` |
 | Running in a non-Claude harness or switching models | `models-and-harnesses.md`, `workspace.md` |
+| Downgrading model tier or onboarding an unfamiliar model | `model-calibration.md`, `models-and-harnesses.md` |
 
 ## Conflict resolution
 

@@ -40,7 +40,7 @@ Force mode overwrites every shipped file regardless of local modifications. Use 
 
 **Playbooks** → `~/.claude/playbooks/` (17 field guides + 1 index + 1 prereq manifest):
 
-- `mental-models.md`, `models-and-harnesses.md`, `workspace.md`, `memory-and-skills.md` — how to work with a coding agent
+- `mental-models.md`, `models-and-harnesses.md`, `model-calibration.md`, `workspace.md`, `memory-and-skills.md` — how to work with a coding agent
 - `the-loop.md`, `plan-quality.md`, `verification.md`, `retros.md` — the core development cycle
 - `trust-boundaries.md`, `diagnosis.md`, `failure-modes.md`, `parallel-agents.md` — when things go wrong
 - `audits.md` — finding what nobody filed a bug about
@@ -63,7 +63,11 @@ Force mode overwrites every shipped file regardless of local modifications. Use 
 
 **Hooks** → `~/.claude/hooks/`:
 
-- `trust-boundaries-guard.sh` — a PreToolUse hook that hard-blocks the worst of the Irreversible blast-radius row (bare `git push --force`, `rm -rf` on `/`/`~`/`.git`) so those are "can't" at the harness layer, not "shouldn't" at the prompt layer. `--force-with-lease` and ordinary `rm -rf` targets pass through. The script is manifest-tracked like any shipped file; its registration in `~/.claude/settings.json` is added once if absent and never rewritten — `settings.json` stays your file.
+- `trust-boundaries-guard.sh` (PreToolUse) — hard-blocks the worst of the Irreversible blast-radius row (bare `git push --force`, remote-branch deletion, `rm -rf` on `/`/`~`/`.git`) so those are "can't" at the harness layer, not "shouldn't" at the prompt layer. `--force-with-lease` and ordinary `rm -rf` targets pass through.
+- `secrets-guard.sh` (PreToolUse) — blocks commands containing literal credential tokens (GitHub/GitLab PATs, AWS key ids, Anthropic/OpenAI keys, Slack tokens, private-key material). Env-var indirection passes; that's the pattern it pushes toward. High precision over recall — a guard that cries wolf gets disabled.
+- `verification-nudge.sh` (Stop) — when a reply claims something works/passes/succeeded in a turn where *no tool ran at all*, nudges once: run the verifying command or restate the claim as unverified. Evidence before assertions, enforced for the loudest case only; it never fires twice in a row and never judges evidence quality.
+
+Hook scripts are manifest-tracked like any shipped file; each registration in `~/.claude/settings.json` is added once if absent and never rewritten — `settings.json` stays your file.
 
 **CLAUDE.md block** → appended to `~/.claude/CLAUDE.md` between marker lines. On `--update`, the block is refreshed if you haven't edited it; preserved if you have.
 
@@ -109,11 +113,11 @@ groundskeeper/
 │   ├── playbooks/                            # rule-first extracts (installed)
 │   │   ├── INDEX.md                          # task-to-playbook map
 │   │   ├── prereqs.md                        # plugin/skill dependency manifest
-│   │   └── *.md                              # 17 playbooks
+│   │   └── *.md                              # 18 playbooks
 │   ├── skills/                               # thin skill wrappers (installed)
 │   │   └── */SKILL.md
 │   └── hooks/                                # harness-enforced non-negotiables (installed)
-│       └── trust-boundaries-guard.sh
+│       └── *.sh                              # trust-boundaries-guard, secrets-guard, verification-nudge
 ├── docs/                                # human-readable narrative docs
 │   ├── engineer-agent-playbook-v2.md         # the full narrative playbook (second edition)
 │   ├── engineer-agent-playbook-portable.md   # first edition (superseded, kept for reference)

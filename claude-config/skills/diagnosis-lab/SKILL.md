@@ -33,6 +33,19 @@ The scarce resource in debugging isn't fixes — I can generate plausible fixes 
 
 5. **When the runner wedges, suspect the runner.** Failures in files you didn't touch, at speeds that make no sense, are the tooling talking: try a different pool mode, clear the tool cache (`rm -rf node_modules/.vitest`), retry the build. If a configuration works, adopt it, note the mystery, move on — investigation depth follows blast radius. Some reds are just the registry having a moment.
 
+## Run sheet
+
+The moves above, as steps. Work them in order — the order *is* the discipline.
+
+1. **Write the bug's claimed story in one sentence** (from the ticket, the user, or your own hunch). Label it HYPOTHESIS.
+2. **Pull the primary evidence for the failing case**: persisted trace, raw payload, log line at failure time, the actual HTTP response. Paste it. If it contradicts the story, the story loses — rewrite the hypothesis before designing anything.
+3. **No evidence to pull?** Stop. Build the instrument first — persist the decision trace at decision time, add the replay/export path — and ship *that* as this cycle's deliverable. The fix rides the next cycle, with evidence.
+4. **Reproduce before fixing.** State the exact command/interaction and the expected-vs-actual output. Can't reproduce → back to step 2, not forward to a fix.
+5. **Fix, then verify against the same reproduction** — same command, output pasted, compared line-for-line with step 4's.
+6. **Hunt siblings while it's hot**: turn the root cause into a grep (`grep -rn <pattern>` one layer up and one layer down); list every hit as fixed, false-positive, or ticketed.
+7. **If it only reproduces in the lab**: check what state the lab froze; fix the *playground* with an explicit bypass flag; production ships byte-identical.
+8. **If the runner itself is wedged** (failures in untouched files, nonsense speeds): clear the tool cache, flip pool/config, retry once. Works → adopt, note the mystery, move on. Investigation depth follows blast radius.
+
 ## Anti-pattern
 
 Re-reasoning about source code as a substitute for evidence. It produces confident, plausible, unverifiable diagnoses — and each one consumes a fix-deploy-observe cycle to disprove. When the second fix fails the same way as the first, stop fixing and start diagnosing (`verification-semantics`).

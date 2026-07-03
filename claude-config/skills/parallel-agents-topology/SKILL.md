@@ -52,6 +52,8 @@ Report-only agents (auditors, surveyors) still run tools, and tools touch state 
 
 A subagent that writes 5,000 lines you don't read is a liability — you outsourced the work and the accountability at the same time. Dispatch when the output is small but the process is large. *Qualifier:* at high parallelism (4+ agents), "reading" can be mechanized into automated gates *when the domain supports it* — CI running build+test+vet+race, integration tests covering every adapter, coverage-matrix tests. That depends on the pipeline being boring. When gates are trustworthy, dispatch broadly and audit narrowly. When they aren't, parallel agent work outruns supervision and the whole pattern collapses.
 
+Worked example — a four-agent report-only fan-out with a single-writer merge point, and what the topology prevented: [examples/four-agents-one-pen.md](examples/four-agents-one-pen.md).
+
 ## Fan-out checklist
 
 1. File map first — every file assigned to exactly one writer.

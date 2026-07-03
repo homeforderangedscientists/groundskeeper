@@ -25,6 +25,7 @@ These stand alone — no external skill duplicates their content:
 
 - `mental-models.md`
 - `models-and-harnesses.md`
+- `model-calibration.md`
 - `workspace.md`
 - `memory-and-skills.md`
 - `trust-boundaries.md`
