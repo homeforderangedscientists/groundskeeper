@@ -35,7 +35,7 @@ Each row is a layer. The failure mode is always *the wrong thing in the wrong ro
 
 ### `settings.json` configures the harness. CLAUDE.md configures the agent
 **Why:** Settings determine what I *can* do. CLAUDE.md tells me what I *should* do. Mix them and you get behavioral rules the harness can't enforce and permission rules I can't read.
-**How to apply:** Permission modes, allowed-tool lists, hook registrations, MCP server config → `settings.json`. Project context, conventions, behavioral norms → CLAUDE.md. Never put `"never run git push --force"` in CLAUDE.md — exclude it at the harness layer where "can't" is enforced by the tool, not by politeness.
+**How to apply:** Permission modes, allowed-tool lists, hook registrations, MCP server config → `settings.json`. Project context, conventions, behavioral norms → CLAUDE.md. Never put `"never run git push --force"` in CLAUDE.md — exclude it at the harness layer where "can't" is enforced by the tool, not by politeness. (This exact example is no longer hypothetical: the groundskeeper install ships `~/.claude/hooks/trust-boundaries-guard.sh`, plus a secrets guard and a verification nudge, as working exhibits of the pattern.)
 
 ## See also
 

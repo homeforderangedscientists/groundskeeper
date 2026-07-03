@@ -24,7 +24,7 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
 4. **CLAUDE.md block current.** The block between the groundskeeper markers in `~/.claude/CLAUDE.md` should match the shipped fragment. If a local checkout of the repo exists, diff against `claude-config/CLAUDE.md.fragment`; otherwise check `~/.claude/.groundskeeper-manifest` has a `CLAUDE.md.block` entry and flag if the file's marker block was hand-edited since (mismatch is fine if deliberate — report it, don't "fix" it).
 
-5. **Hooks registered, executable, and firing.** All three shipped hooks exist in `~/.claude/hooks/`, are executable, and appear in `~/.claude/settings.json` (`trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse`, `verification-nudge.sh` under `Stop`). Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
+5. **Hooks registered, executable, and firing.** Every hook the installer registers (the `HOOK_REGS` table in `install.sh` is the source of truth — currently `trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse`, `verification-nudge.sh` under `Stop`) exists in `~/.claude/hooks/`, is executable, and appears in `~/.claude/settings.json`. Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
    ```bash
    echo '{"tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}' \
      | ~/.claude/hooks/trust-boundaries-guard.sh; echo "guard exit=$?"

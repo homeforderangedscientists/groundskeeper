@@ -20,7 +20,7 @@ Prefer the portable homes: project facts in `AGENTS.md` (mirror or symlink the h
 
 ### The disciplines are model-invariant. Only the calibration moves
 **Why:** Every rule in these playbooks targets a structural property of the partnership — cold starts, context gaps, prose-vs-evidence — not a deficiency of one model. A better model fails less often and *more convincingly*.
-**How to apply:** On a model switch or upgrade, re-tune the qualifier lines (step size in `plan-quality.md`, delegable mechanical judgment in `mental-models.md`), never the rules. What never relaxes: evidence before assertions, retros, blast-radius confirmation, human ownership of taste. If an upgrade tempts you to drop a discipline rather than widen a qualifier, that's the honeymoon talking.
+**How to apply:** On a model switch or upgrade, re-tune the qualifier lines (step size in `plan-quality.md`, delegable mechanical judgment in `mental-models.md`), never the rules. What never relaxes: evidence before assertions, retros, blast-radius confirmation, human ownership of taste. If an upgrade tempts you to drop a discipline rather than widen a qualifier, that's the honeymoon talking. The dial-by-dial settings for a *downgrade* — which qualifiers tighten, and in which direction — are in `model-calibration.md`.
 
 ### Pick the model tier by the shape of the work, not the size of the diff
 **Why:** Mechanical fan-out behind good gates tolerates a cheap tier; taste, voice, and synthesis reward the top tier even for a twenty-line diff. No gate can catch a persona drifting toward generic — the quality has to be in the generation, not the filter.
@@ -39,6 +39,7 @@ Prefer the portable homes: project facts in `AGENTS.md` (mirror or symlink the h
 
 ## See also
 
+- `model-calibration.md` — the downgrade checklist: the concrete dial settings this file's first rule promises
 - `workspace.md` — what belongs in each layer
 - `verification.md` — the evidence discipline this extends one layer down
 - `parallel-agents.md` — model-tier choices for dispatched work

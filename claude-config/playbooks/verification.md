@@ -19,7 +19,7 @@
 **How to apply:** When a value crosses a boundary (middleware→formatter, env→orchestrator→container, service→sidecar), the plan includes a wire-level integration task as a first-class step: run the real stack, capture the actual emitted artifact, compare to the claim. Not extra credit — the only layer that can answer the question.
 
 ### Evidence before assertions. Always
-This is the core gate in `superpowers:verification-before-completion` — load that skill for enforcement. The playbook-level point: prose summaries of test results ("tests pass") are indistinguishable from hallucinated test results. Paste the command and its output, or it didn't happen.
+This is the core gate in `superpowers:verification-before-completion` — load that skill for enforcement. The playbook-level point: prose summaries of test results ("tests pass") are indistinguishable from hallucinated test results. Paste the command and its output, or it didn't happen. The loudest case — a success claim in a turn where *no command ran at all* — is enforced at the harness layer by the groundskeeper install's `verification-nudge.sh` Stop hook; if it fires, run the verifying command or restate the claim as unverified.
 
 ### Evidence of the *wrong claim* is still theater
 **Why:** A green check is only evidence for the specific claim it tests. "180 unit tests passed" is evidence that 180 unit tests passed — not that the feature works, the component renders, the cache-hit path fires, or the touch event reaches the handler. Evidence that answers the wrong question is dangerous precisely because it *looks* authoritative.

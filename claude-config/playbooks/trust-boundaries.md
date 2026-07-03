@@ -59,6 +59,10 @@ Before running any command from the "Large" or "Irreversible" row:
 - *The transcript is a copy of everything that touches it. Don't let secrets touch it.*
 - *A non-negotiable survives scrutiny by pre-registering the scrutiny.*
 
+## Enforced exhibits
+
+Two rules above are partially "can't" rather than "shouldn't" on a groundskeeper install: `~/.claude/hooks/trust-boundaries-guard.sh` (PreToolUse) blocks bare force-pushes, remote-branch deletion, and catastrophic `rm -rf` targets from the Irreversible row, and `~/.claude/hooks/secrets-guard.sh` blocks literal credential tokens in commands (the highest-confidence case of the secrets rule). A blocked command means the action needs the human to run it deliberately — and a blocked secret means the value may already be in the transcript: rotate it.
+
 ## See also
 
 - `failure-modes.md` — "agent hit an obstacle and deleted the thing" as a named failure mode

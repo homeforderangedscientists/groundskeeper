@@ -40,7 +40,7 @@
 
 ### Write a skill after the third correction
 **Why:** The first correction is a one-off. The second is a pattern. The third is the moment "I keep saying this" becomes "the system should enforce this." Promoting earlier wastes a skill slot on a fluke; promoting later means you've spent a week re-typing the same sentence. Three is the elbow of the curve.
-**How to apply:** Count your corrections. When you catch yourself typing the same correction into a fresh conversation for the third time, stop — that's the promotion line. Decide: skill, hook, or infrastructure change (rip out the thing that makes the old mistake possible).
+**How to apply:** Count your corrections. When you catch yourself typing the same correction into a fresh conversation for the third time, stop — that's the promotion line. Decide: skill, hook, or infrastructure change (rip out the thing that makes the old mistake possible). *Tier qualifier:* on a weaker model, promote at the **second** occurrence — instruction retention drops with tier, so the elbow of the curve moves left (see `model-calibration.md`).
 
 ### Ship the cheap defense now; schedule the clean refactor for a quiet phase
 **Why:** For a drift-prone seam (two representations that must move in lockstep), the structural fix done *while something else is urgent* is done badly, and ignoring the seam is a production bug on a timer. Case study: a dual-maintained column list got an eight-line warning comment mid-release, then a `jsonb` refactor two releases later in a deliberately boring cycle — *"the cheap defense bought us the right time."*

@@ -1,6 +1,6 @@
 # Agent Playbooks — Index
 
-Rule-first extracts from the engineer-agent playbook (second edition) and the DevOps playbook, sized for agent context windows. Load the topic you need, not the whole book. Each playbook is 30–110 lines of imperatives with a `Why` and `How to apply`; no narrative, no field notes. The practice is model- and harness-portable — see `models-and-harnesses.md` if you are not running in Claude Code.
+Rule-first extracts from the engineer-agent playbook (second edition) and the DevOps playbook — plus forward-authored playbooks banked ahead of the narrative editions (`model-calibration.md`) — sized for agent context windows. Load the topic you need, not the whole book. Each playbook is 30–110 lines of imperatives with a `Why` and `How to apply`; no narrative, no field notes. The practice is model- and harness-portable — see `models-and-harnesses.md` if you are not running in Claude Code.
 
 **If you are an agent:** read this index, pick the playbooks that apply to your task, and load them. Cross-references between playbooks are fine — follow them when the task straddles topics.
 
