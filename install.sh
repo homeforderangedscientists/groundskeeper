@@ -295,11 +295,16 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
 
   # Registrations: "<script>|<event>|<matcher>" (empty matcher = event-level
   # hook, e.g. Stop). Idempotency key is the script filename.
+  # A script may register under MORE THAN ONE event (the usage ledger
+  # listens on PreToolUse and UserPromptSubmit), so idempotency is checked
+  # per (script, event) inside the python merge — not by grepping the file
+  # for the script name, which would skip second registrations.
   HOOK_REGS=(
     "trust-boundaries-guard.sh|PreToolUse|Bash"
     "secrets-guard.sh|PreToolUse|Bash"
     "verification-nudge.sh|Stop|"
     "skill-usage-ledger.sh|PreToolUse|Skill"
+    "skill-usage-ledger.sh|UserPromptSubmit|"
   )
 
   settings_json="$CLAUDE_DIR/settings.json"
@@ -310,31 +315,35 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     for reg in "${HOOK_REGS[@]}"; do
       IFS='|' read -r script event matcher <<< "$reg"
       hook_path="$CLAUDE_DIR/hooks/$script"
-      if [[ -f "$settings_json" ]] && grep -qF "$script" "$settings_json"; then
-        info "hook registration $script (already in settings.json)"
-        uptodate=$((uptodate + 1))
-        continue
-      fi
-      if python3 - "$settings_json" "$hook_path" "$event" "$matcher" <<'PYEOF'
+      result=$(python3 - "$settings_json" "$hook_path" "$event" "$matcher" <<'PYEOF'
 import json, os, sys
 path, hook, event, matcher = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+script = os.path.basename(hook)
 settings = {}
 if os.path.exists(path):
     with open(path) as f:
         settings = json.load(f)
+entries = settings.setdefault("hooks", {}).setdefault(event, [])
+for e in entries:
+    if any(script in h.get("command", "") for h in e.get("hooks", [])):
+        print("present")
+        sys.exit(0)
 entry = {"hooks": [{"type": "command", "command": hook}]}
 if matcher:
     entry["matcher"] = matcher
-settings.setdefault("hooks", {}).setdefault(event, []).append(entry)
+entries.append(entry)
 with open(path, "w") as f:
     json.dump(settings, f, indent=2)
     f.write("\n")
+print("added")
 PYEOF
-      then
-        ok "hook registration $script ($event${matcher:+ $matcher} added to settings.json)"
-        added=$((added + 1))
+      ) || { warn "hook registration $script/$event failed — settings.json unreadable or invalid JSON"; continue; }
+      if [[ "$result" == "present" ]]; then
+        info "hook registration $script → $event (already in settings.json)"
+        uptodate=$((uptodate + 1))
       else
-        warn "hook registration $script failed — settings.json unreadable or invalid JSON"
+        ok "hook registration $script → $event${matcher:+ ($matcher)} added to settings.json"
+        added=$((added + 1))
       fi
     done
   fi
