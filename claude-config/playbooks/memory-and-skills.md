@@ -56,6 +56,16 @@ Promotion has a cost: a shared abstraction is code every consumer becomes couple
 
 The test has two parts: (1) is the logic still finding its shape (duplicate) or has it stabilized across callers (extract); and (2) are the copies drifting silently (extract regardless).
 
+## Prune what never fires
+
+Promotion has a mirror: every installed skill costs description tokens in every session forever, so skills that never fire are debt, not insurance. The usage ledger (`~/.claude/skill-usage.jsonl`, written by the `skill-usage-ledger.sh` hook) measures firings so nobody has to count. At each edition cycle — or any retro where the skill roster feels heavy — aggregate and read the bottom of the list:
+
+```bash
+python3 -c "import json,collections; c=collections.Counter(json.loads(l)['skill'] for l in open('$HOME/.claude/skill-usage.jsonl')); [print(f'{n:5d}  {s}') for s,n in c.most_common()]"
+```
+
+A zero-fire skill gets one question before deletion: is it dormant-by-design (rescue protocols, incident skills — insurance you *hope* never fires) or dead weight? Firing counts say which skills ran; only retros say which ones helped. Prune on both.
+
 ## See also
 
 - `workspace.md` — the five layers (memory is one of them)

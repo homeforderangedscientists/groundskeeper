@@ -68,6 +68,7 @@ Force mode overwrites every shipped file regardless of local modifications. Use 
 - `trust-boundaries-guard.sh` (PreToolUse) — hard-blocks the worst of the Irreversible blast-radius row (bare `git push --force`, remote-branch deletion, `rm -rf` on `/`/`~`/`.git`) so those are "can't" at the harness layer, not "shouldn't" at the prompt layer. `--force-with-lease` and ordinary `rm -rf` targets pass through.
 - `secrets-guard.sh` (PreToolUse) — blocks commands containing literal credential tokens (GitHub/GitLab PATs, AWS key ids, Anthropic/OpenAI keys, Slack tokens, private-key material). Env-var indirection passes; that's the pattern it pushes toward. High precision over recall — a guard that cries wolf gets disabled.
 - `verification-nudge.sh` (Stop) — when a reply claims something works/passes/succeeded in a turn where *no tool ran at all*, nudges once: run the verifying command or restate the claim as unverified. Evidence before assertions, enforced for the loudest case only; it never fires twice in a row and never judges evidence quality.
+- `skill-usage-ledger.sh` (PreToolUse: Skill) — appends one JSONL line per skill invocation to `~/.claude/skill-usage.jsonl` (name, timestamp, project, session — never args or content). Feeds the prune-what-never-fires pass at edition time; observation never blocks.
 
 Hook scripts are manifest-tracked like any shipped file; each registration in `~/.claude/settings.json` is added once if absent and never rewritten — `settings.json` stays your file.
 

@@ -294,6 +294,7 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     "trust-boundaries-guard.sh|PreToolUse|Bash"
     "secrets-guard.sh|PreToolUse|Bash"
     "verification-nudge.sh|Stop|"
+    "skill-usage-ledger.sh|PreToolUse|Skill"
   )
 
   settings_json="$CLAUDE_DIR/settings.json"
