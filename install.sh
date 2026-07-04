@@ -288,6 +288,11 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     chmod +x "$CLAUDE_DIR/hooks/$name"
   done
 
+  # The usage ledger is created empty at install so its absence is
+  # diagnostic: empty = installed but nothing fired yet; missing = the
+  # hook layer never installed. Never manifest-tracked — it's user data.
+  [[ -f "$CLAUDE_DIR/skill-usage.jsonl" ]] || : > "$CLAUDE_DIR/skill-usage.jsonl"
+
   # Registrations: "<script>|<event>|<matcher>" (empty matcher = event-level
   # hook, e.g. Stop). Idempotency key is the script filename.
   HOOK_REGS=(
