@@ -59,6 +59,8 @@ Force mode overwrites every shipped file regardless of local modifications. Use 
 - `trust-boundaries` — blast-radius matching, scoped authorization, secrets hygiene, investigate-don't-delete
 - `memory-hygiene` — four memory types, probe-attached beliefs, third-correction promotion
 - `groundskeeper-doctor` — probes the groundskeeper install itself (pointers resolve, plugins present, hooks fire)
+- `recite-and-grill` — the intent-transfer gate: agent recites its model (full at inception, delta at re-scopes), human corrects, agent grills back
+- `cycle-inception` — cycle-opening checklist at project/milestone altitude; includes the latch (no new cycle until the last retro exists)
 - `devops-pipeline-foundation`, `devops-ci-and-release`, `devops-deploy-and-health`, `devops-gotchas`
 
 **Hooks** → `~/.claude/hooks/`:

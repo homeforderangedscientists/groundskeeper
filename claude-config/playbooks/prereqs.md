@@ -15,6 +15,8 @@ If any skill here is renamed, retired, or replaced upstream, update this manifes
 | `plan-quality.md` | `superpowers:writing-plans` | superpowers plugin | Rubric for whether a plan is good enough to execute |
 | `verification.md` | `superpowers:verification-before-completion` | superpowers plugin | Tests ≠ feature, environment-that-matters, health-check semantics, infra-migration gap |
 | `retros.md` | `retrospective` | user-local skill (`~/.claude/skills/retrospective/`) | When to trigger, why skipping compounds, three audiences, five-part anatomy |
+| `the-loop.md` | `recite-and-grill` | user-local skill (`~/.claude/skills/recite-and-grill/`) | The grilling rule itself; the skill hosts the recitation structure + inversion |
+| `the-loop.md` | `cycle-inception` | user-local skill (`~/.claude/skills/cycle-inception/`) | The cycles-nest rule; the skill hosts the opening checklist at project/milestone altitude |
 | `parallel-agents.md` | `superpowers:dispatching-parallel-agents` | superpowers plugin | File-boundary topology, interface-first, merge-point discipline, wave pattern |
 | `parallel-agents.md` | `superpowers:using-git-worktrees` | superpowers plugin | (same) |
 | `parallel-agents.md` | `superpowers:subagent-driven-development` | superpowers plugin | (same) |

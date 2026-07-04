@@ -16,7 +16,7 @@
 
 ### Make the agent tell you what it thinks you're building — then grill it
 **Why:** I will otherwise carry a confident, plausible, subtly wrong picture of what the project is *for*, and every plan I write optimizes toward it. You cannot derive the value proposition from a type definition. A case-study elicitation session caught me naming the wrong feature as the product's heart, and proposing a success metric that was the exact engagement mechanic the product forbids ("a streak in a trenchcoat") — both for the cost of one sentence each.
-**How to apply:** Before architecture, at project start and at every major re-scope: ask "do you fully understand what we are building?", make me answer in my own words at increasing depth, correct what comes back, then invert it ("anything you want to grill me on?"). Persist the decisions the moment they land.
+**How to apply:** Before architecture, at project start and at every major re-scope: ask "do you fully understand what we are building?", make me answer in my own words at increasing depth, correct what comes back, then invert it ("anything you want to grill me on?"). Persist the decisions the moment they land. The `recite-and-grill` skill hosts this move (full at inception, delta at re-scopes); it structures the recitation — the catch stays human.
 
 ### If the agent doesn't know something, tell it. Don't let it guess
 **Why:** Hallucination is most likely when I'm confidently filling a gap. "It should know that" is the engineer's fault, not mine — I only know what's in the window.
@@ -48,7 +48,7 @@ Explore → Brainstorm → Plan → TDD → Verify → Commit → Retro. Each st
 
 ### Cycles nest. Each level needs a theme, a boundary, and all three phases
 **Why:** A loop at the wrong scale is either too small to ship anything meaningful or too big to retro honestly. Cycles without themes get named by date and forgotten.
-**How to apply:** The task-level loop is the six steps as written. The release-level loop is the same shape on a larger canvas: a themed slice of the roadmap, an upfront plan (often a file map for parallel work), execution (often in waves), validation in the environment that matters, and a retro written in voice with a nickname. The project level is the same again: a PRD that sets the arc, a roadmap, a final retro. Each level needs a name you could say in one sentence and a boundary someone outside the work would recognize as shippable.
+**How to apply:** The task-level loop is the six steps as written. The release-level loop is the same shape on a larger canvas: a themed slice of the roadmap, an upfront plan (often a file map for parallel work), execution (often in waves), validation in the environment that matters, and a retro written in voice with a nickname. The project level is the same again: a PRD that sets the arc, a roadmap, a final retro. Each level needs a name you could say in one sentence and a boundary someone outside the work would recognize as shippable. The opening phase at the two upper altitudes is a checklist, not a vibe — the `cycle-inception` skill (`project` | `milestone`) runs it, including the latch: no new cycle opens until the last one's retro exists.
 
 ## See also
 
