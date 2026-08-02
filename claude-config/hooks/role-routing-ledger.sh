@@ -68,9 +68,27 @@ def ledger_path():
 def is_edit(tool, ti):
     if tool in WRITE_TOOLS and ti.get("file_path"):
         return True
+    # A real Codex apply_patch payload IS the patch — the envelope opens the
+    # string. A shell command that merely mentions "*** Begin Patch" (a grep,
+    # an echo, a probe of this very hook) has it embedded, and matching that
+    # records an edit nobody made. Spurious nudges are not harmless: a backstop
+    # that cries wolf gets tuned out, and the belief that you are covered
+    # outlives the signal.
     cmd = ti.get("command")
-    if isinstance(cmd, str) and "*** Begin Patch" in cmd:
-        return True
+    if isinstance(cmd, str):
+        stripped = cmd.lstrip()
+        # Bare payload: the command IS the patch.
+        if stripped.startswith("*** Begin Patch"):
+            return True
+        # Shell invocation: `apply_patch <<'EOF' … *** Begin Patch …`. Keyed on
+        # the command's own first token, not on tool_name — still shape, not
+        # name. A grep or echo mentioning the envelope leads with `grep`/`echo`
+        # and is correctly ignored. Missing a real edit is worse than a
+        # spurious nudge: no record means no nudge at all.
+        if "*** Begin Patch" in stripped:
+            first = stripped.split(None, 1)[0] if stripped.split() else ""
+            if os.path.basename(first) == "apply_patch":
+                return True
     return False
 
 
