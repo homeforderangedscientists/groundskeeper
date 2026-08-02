@@ -32,13 +32,29 @@ DISPATCH_KEYS = ("subagent_type", "agent_type", "agent", "name")
 
 
 def ledger_path():
+    """Resolve the ledger path.
+
+    GK_ROLE_LEDGER wins if set (the probes depend on this). Otherwise the
+    ledger lives beside the hook's own install location: this script is
+    installed to <HOME>/hooks/role-routing-ledger.sh (either ~/.claude or
+    ~/.codex), so its ledger belongs at <HOME>/role-routing.jsonl — the
+    parent of the directory containing this script. This must NOT be
+    resolved by probing which of ~/.claude / ~/.codex exist on disk: on a
+    machine where both happen to exist, that always resolves to ~/.claude
+    regardless of which harness is actually running the hook, making
+    ~/.claude load-bearing for a Codex-only install.
+    """
     override = os.environ.get("GK_ROLE_LEDGER")
     if override:
         return override
-    for home in ("~/.claude", "~/.codex"):
-        d = os.path.expanduser(home)
-        if os.path.isdir(d):
-            return os.path.join(d, "role-routing.jsonl")
+    try:
+        script = os.path.abspath(__file__)
+        hooks_dir = os.path.dirname(script)
+        home = os.path.dirname(hooks_dir)
+        if home:
+            return os.path.join(home, "role-routing.jsonl")
+    except Exception:
+        pass
     return os.path.expanduser("~/.claude/role-routing.jsonl")
 
 
