@@ -295,23 +295,51 @@ if [[ "$MODE" == "verify" ]]; then
     probe "hooks.json is valid JSON" python3 -c \
       "import json,sys; json.load(open(sys.argv[1]))" "$hooks_json"
 
+    # A registration is only real if BOTH the (script, event) pair is present
+    # AND the matcher on that entry matches what HOOK_REGS declares. Checking
+    # presence alone is not enough: a measured Codex behavior is that a
+    # tool-event hook registered without "matcher": "*" silently never fires
+    # (0 PreToolUse invocations without it, 4 with it, same workload) — so a
+    # regression that dropped the "*" would pass a presence-only check while
+    # the hook stayed dead. Exit codes from the embedded probe distinguish
+    # "not registered at all" (1) from "registered, wrong matcher" (2) so the
+    # warning can name which failure happened.
     for reg in "${HOOK_REGS[@]}"; do
-      IFS='|' read -r script event _matcher <<< "$reg"
+      IFS='|' read -r script event matcher <<< "$reg"
       probes_run=$((probes_run + 1))
-      if python3 - "$hooks_json" "$script" "$event" <<'PYEOF' >/dev/null 2>&1
+      rc=0
+      python3 - "$hooks_json" "$script" "$event" "$matcher" <<'PYEOF' >/dev/null 2>&1 || rc=$?
 import json, sys
-path, script, event = sys.argv[1], sys.argv[2], sys.argv[3]
+path, script, event, matcher = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 cfg = json.load(open(path))
 groups = cfg.get("hooks", {}).get(event, [])
-sys.exit(0 if any(script in h.get("command", "")
-                  for g in groups for h in g.get("hooks", [])) else 1)
+# Groups (entries) whose "hooks" list actually contains this script. A
+# matcher lives on the entry, not the individual hook, so once we know
+# which entries carry the script we can inspect their "matcher" key.
+matching = [g for g in groups
+            if any(script in h.get("command", "") for h in g.get("hooks", []))]
+if not matching:
+    sys.exit(1)  # script not registered for this event at all
+# Empty declared matcher means "no matcher key" is correct (lifecycle
+# events like Stop never carry one); non-empty means the key must be
+# present and equal. Either way, absence reads as "".
+if any(g.get("matcher", "") == matcher for g in matching):
+    sys.exit(0)
+sys.exit(2)  # registered, but matcher value doesn't match what's declared
 PYEOF
-      then
-        ok "hooks.json registers $script -> $event"
-      else
-        warn "hooks.json missing $script -> $event ${RED}FAILED${RESET}"
-        probes_failed=$((probes_failed + 1))
-      fi
+      case "$rc" in
+        0)
+          ok "hooks.json registers $script -> $event${matcher:+ (matcher: $matcher)}"
+          ;;
+        2)
+          warn "hooks.json registers $script -> $event with the wrong matcher (expected \"$matcher\") ${RED}FAILED${RESET}"
+          probes_failed=$((probes_failed + 1))
+          ;;
+        *)
+          warn "hooks.json missing $script -> $event ${RED}FAILED${RESET}"
+          probes_failed=$((probes_failed + 1))
+          ;;
+      esac
     done
 
     # The guards are only real if they block. Feed each one the thing it
