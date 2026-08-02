@@ -36,6 +36,32 @@ Preserved files are listed explicitly at the end so you can decide whether to me
 
 Force mode overwrites every shipped file regardless of local modifications. Use only when you want to discard your local changes and reset to upstream.
 
+### Codex
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/homeforderangedscientists/groundskeeper/main/install-codex.sh)"
+```
+
+`install-codex.sh` targets `~/.codex/` and takes the same `--update` / `--force` modes, plus `--verify`. Both installers can run on the same machine: playbooks install once, to `~/.claude/playbooks/`, and both harnesses read them from there (it's a plain directory — nothing about that path requires Claude Code). Override with `PLAYBOOK_HOME=...` and the skills' playbook pointers are rewritten to match.
+
+The layer mapping (the general version is in `playbooks/models-and-harnesses.md`):
+
+| Layer | Claude Code | Codex |
+|---|---|---|
+| Playbooks | `~/.claude/playbooks/` | shared — same directory |
+| Skills | `~/.claude/skills/` | `~/.codex/skills/` — same `SKILL.md` format |
+| Instructions | `CLAUDE.md` block | `AGENTS.md`, same markers |
+| Hooks | `settings.json` | `~/.codex/hooks.json` |
+
+Two things do **not** port, and the installer says so rather than papering over them:
+
+- **`verification-nudge.sh` is not installed.** Codex has no `Stop` event for it to fire on. A hook that can never fire is worse than an absent one, because you believe you're covered.
+- **Hooks are inert until Codex trusts them.** Your first session after installing reports "Hooks need review"; until you accept, every guard is registered and dead. `--verify` reports trust state as *unknown* rather than passing — it's not a fact any file-level check can see. Prove the gate by asking Codex to run `git push -f` and watching it get blocked.
+
+The guards read the payload shape rather than the tool name, so one script covers Claude Code's `Bash` and Codex's `shell` / `unified_exec`, argv form included.
+
+Codex has no marketplace equivalent for the `superpowers` / `example-skills` plugins. `--with-plugin-skills` copies their skills out of your Claude Code install into `~/.codex/skills/` as a one-way copy — it won't track upstream.
+
 ## What it installs
 
 **Playbooks** → `~/.claude/playbooks/` (17 field guides + 1 index + 1 prereq manifest):
