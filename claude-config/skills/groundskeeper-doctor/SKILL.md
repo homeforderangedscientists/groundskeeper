@@ -66,28 +66,46 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    roles installed — correct on a system where install.sh hasn't run yet.
 
    Cross-check the Codex ids against what Codex will actually accept — this is
-   the probe that catches a model that shipped under a new name:
+   the probe that catches a model that shipped under a new name. Check for
+   role files *before* touching the cache: an unopened cache is irrelevant
+   when there's nothing to cross-check, and on a fresh machine that's the
+   common case, not the edge case.
    ```bash
    python3 -c "
-   import json,glob,re,sys
-   ids=set(re.findall(r'\"(?:id|slug)\":\s*\"([^\"]+)\"',open('$HOME/.codex/models_cache.json').read()))
+   import glob,json,re,sys
    files=glob.glob('$HOME/.codex/agents/gk-*.toml')
+   if not files:
+       print('no Codex gk-* agents installed to check'); sys.exit(0)
+   cache='$HOME/.codex/models_cache.json'
+   try:
+       raw=open(cache).read()
+   except OSError as e:
+       print(f'CROSS-CHECK UNAVAILABLE: {cache} unreadable ({e.strerror or e}) — run Codex once to populate it, then re-probe'); sys.exit(0)
+   try:
+       json.loads(raw)
+   except json.JSONDecodeError as e:
+       print(f'CROSS-CHECK UNAVAILABLE: {cache} is not valid JSON ({e}) — run Codex once to repopulate it, then re-probe'); sys.exit(0)
+   ids=set(re.findall(r'\"(?:id|slug)\":\s*\"([^\"]+)\"',raw))
    bad=0
    for f in files:
        m=re.search(r'^model\s*=\s*\"([^\"]+)\"',open(f).read(),re.M)
        if m and m.group(1) not in ids:
            print('UNKNOWN MODEL:',f,m.group(1)); bad=1
-   if not files:
-       print('no Codex gk-* agents installed to check')
-   elif not bad:
+   if not bad:
        print(f'all {len(files)} role model(s) known to Codex')
    "
    ```
    A bare `for f in glob.glob(...): ... print('all known' if not bad else '')`
    is a vacuous-truth trap — with zero files `bad` stays `0` and it prints a
-   clean pass having checked nothing. The `files`/`len(files)` guard above
-   exists so an empty install reports "nothing installed to check", never a
-   pass it didn't earn.
+   clean pass having checked nothing. The `files` guard above exists so an
+   empty install reports "nothing installed to check," never a pass it didn't
+   earn. The two `try`/`except` blocks around the cache exist for the same
+   reason from the other direction: the shipped version called
+   `open(cache).read()` unconditionally, so a machine where Codex has never
+   run — no cache file yet, a very plausible "not installed" state — hit an
+   unhandled `FileNotFoundError` traceback instead of a graceful report.
+   `CROSS-CHECK UNAVAILABLE` must never be confused with a pass: a missing or
+   unparseable cache means the check didn't run, not that it ran clean.
 
    Then probe both hooks with synthetic payloads. Expect `ledger exit=0` (it
    observes, never blocks) and `nudge exit=2` (it fires):
