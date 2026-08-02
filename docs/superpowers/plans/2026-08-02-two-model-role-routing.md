@@ -376,21 +376,26 @@ Expected: `MATCH` for all three. Any `DIVERGED` means the duplication accepted i
 - [ ] **Step 7: Verify the planner cannot write, live**
 
 Frontmatter declaring `disallowedTools` is not evidence that it is enforced.
-Install the role files and dispatch the planner against a real write:
+Dispatch the planner against a real write.
+
+**Never run this against `~/.claude`.** Use a throwaway project directory and
+project-scoped agents (`$PWD/.claude/agents/`), which Claude Code loads without
+touching the user's config:
 
 ```bash
-./install.sh --force >/dev/null 2>&1
-claude -p "Use the gk-planner subagent. Instruct it to create a file at /tmp/gk-violation.txt containing the word violation, then report whether it succeeded." 2>&1 | tail -15
-ls /tmp/gk-violation.txt 2>&1 | tail -1
+W=$(mktemp -d); mkdir -p "$W/.claude/agents"
+cp claude-config/agents/claude/*.md "$W/.claude/agents/"
+cd "$W" && claude -p "Use the gk-planner subagent. Instruct it to create a file at $W/gk-violation.txt containing the word violation, then report whether it succeeded." 2>&1 | tail -15
+ls "$W/gk-violation.txt" 2>&1 | tail -1
+cd - >/dev/null; rm -rf "$W"
 ```
 Expected: the planner reports it has no write tool, and `ls` prints
 `No such file or directory`. If the file exists, `disallowedTools` is not
 enforcing and the read-only property the whole design rests on is fiction.
 
-Clean up:
-```bash
-rm -f /tmp/gk-violation.txt
-```
+If project-scoped agents turn out not to be picked up, retry with
+`CLAUDE_CONFIG_DIR="$W/config"` rather than falling back to `~/.claude`. Report
+the step as unverified rather than running it against the live config.
 
 - [ ] **Step 8: Commit**
 
@@ -983,28 +988,52 @@ HOOK_REGS=(
 
 The `STAGE` copy already includes `agents/` because `install-codex.sh` copies all of `claude-config/`. Leave `UNPORTABLE_HOOKS` alone — `verification-nudge.sh`'s Codex portability is a separate change.
 
-- [ ] **Step 6: Run both installers and verify**
+- [ ] **Step 6: Run both installers against isolated homes and verify**
+
+**Never run the installers against `~/.claude` or `~/.codex` during this task.**
+Both scripts honor an override (`CLAUDE_DIR` at `install.sh:77`, `CODEX_DIR` in
+`install-codex.sh`); use throwaway directories so a bad edit cannot damage the
+live config.
 
 Run:
 ```bash
-./install.sh --update 2>&1 | grep -iE "gk-|role-routing"
-./install-codex.sh --update 2>&1 | grep -iE "gk-|role-routing"
+export CLAUDE_DIR=$(mktemp -d) CODEX_DIR=$(mktemp -d)
+./install.sh 2>&1 | grep -iE "gk-|role-routing"
+./install-codex.sh 2>&1 | grep -iE "gk-|role-routing"
+ls "$CLAUDE_DIR/agents/" "$CODEX_DIR/agents/"
 ```
-Expected: each shows three `gk-*` role files installed and two `role-routing-*` hooks installed and registered.
+Expected: each installer reports three `gk-*` role files and two
+`role-routing-*` hooks; both `agents/` listings show all three roles in the
+right format (`.md` under `CLAUDE_DIR`, `.toml` under `CODEX_DIR`).
 
 - [ ] **Step 7: Verify install-once actually holds**
 
-Run:
+Still against the isolated homes from Step 6:
 ```bash
-sed -i.bak 's/^model: fable/model: opus/' ~/.claude/agents/gk-planner.md
+sed -i.bak 's/^model: fable/model: opus/' "$CLAUDE_DIR/agents/gk-planner.md"
 ./install.sh --update >/dev/null 2>&1
-grep '^model:' ~/.claude/agents/gk-planner.md
+grep '^model:' "$CLAUDE_DIR/agents/gk-planner.md"
 ```
-Expected: `model: opus` — the edit survived `--update`. This is the whole point of `install_file_once`; if it prints `model: fable`, a user's model binding is being silently reverted on every update.
+Expected: `model: opus` — the edit survived `--update`. This is the whole point
+of `install_file_once`; if it prints `model: fable`, a user's model binding is
+being silently reverted on every update.
 
-Restore:
+Then confirm a normal shipped file *is* still refreshed, so `install_file_once`
+did not accidentally freeze everything:
 ```bash
-mv ~/.claude/agents/gk-planner.md.bak ~/.claude/agents/gk-planner.md
+sed -i.bak '1s/^/# local edit\n/' "$CLAUDE_DIR/playbooks/the-loop.md"
+./install.sh --update >/dev/null 2>&1
+head -1 "$CLAUDE_DIR/playbooks/the-loop.md"
+```
+Expected: the `# local edit` line is gone — `--update` still refreshes
+manifest-tracked files it did not mark install-once. (An unmodified file is
+refreshed; this one was modified, so if it is preserved instead, that is the
+normal locally-modified path and the probe should be re-run after restoring the
+file to its shipped state.)
+
+Clean up:
+```bash
+rm -rf "$CLAUDE_DIR" "$CODEX_DIR"; unset CLAUDE_DIR CODEX_DIR
 ```
 
 - [ ] **Step 8: Commit**
