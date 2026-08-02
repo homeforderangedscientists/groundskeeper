@@ -3,7 +3,7 @@
 > Codify a planner/reviewer model and an executor model as named, configurable
 > roles that dispatch automatically in both Claude Code and Codex.
 
-**Status:** design approved, not yet implemented
+**Status:** implemented (branch `feat/two-model-role-routing`)
 **Date:** 2026-08-02
 **Ships in:** groundskeeper (`claude-config/`, `install.sh`, `install-codex.sh`)
 
@@ -214,7 +214,13 @@ id. No generator, no shared file, no cross-tool coupling.
 
 **Installers treat role files as install-once.** They carry user configuration,
 so `--update` must never overwrite them. They remain manifest-tracked so
-`--force` can refresh them deliberately and `--verify` can report drift.
+`--force` can refresh them deliberately. **Correction:** `install.sh` has no
+`--verify` flag at all — it exits 2 on any unrecognized flag — and
+`install-codex.sh --verify` (which does exist) has no role-file probe; its
+`--verify` covers playbooks, skill pointers, AGENTS.md, and hook
+registration/matcher-value, not role-file drift. Role-file drift is currently
+reported by `groundskeeper-doctor` probe 7 (bound model per role), not by
+either installer's `--verify`.
 
 **`groundskeeper-doctor` gains two probes:**
 
@@ -304,7 +310,20 @@ changes:
 ## Success criteria
 
 - Six role files install; all six load without warnings in their harness.
-- `gk-planner` and `gk-reviewer` cannot write files, verified by attempting one.
+- `gk-planner` and `gk-reviewer` cannot write files, verified by attempting
+  one. **Codex caveat:** on Claude Code this is verified by *tool
+  availability*, not by attempting a write — with `disallowedTools` set, the
+  dispatched agent's own tool list omits `Write`/`Edit`/`NotebookEdit`;
+  without it, those tools appear. Attempting a write does not discriminate,
+  because the role prompt tells the agent it cannot edit files and it refuses
+  either way, enforced or not. On Codex this is **UNVERIFIABLE
+  non-interactively** wherever an enterprise `approval_policy` requirement is
+  pinned: a spawned agent's write is rejected with `Rejected("approval
+  request failed")` before `sandbox_mode` is ever consulted, and a
+  deliberately-writable control agent fails identically — a control that
+  fails the same way as the case under test proves nothing. An interactive
+  Codex session, where a human can answer the approval prompt, would verify
+  it.
 - A task run in the executor seat dispatches the planner before the first edit
   and the reviewer before completion, without the human asking.
 - Changing one `model` line re-points a role, confirmed by a doctor probe

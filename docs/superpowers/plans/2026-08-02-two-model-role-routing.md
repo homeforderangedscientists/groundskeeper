@@ -10,6 +10,37 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-02-two-model-role-routing-design.md`
 
+## Errata (added post-ship, 2026-08-02 doc-truth pass)
+
+This plan is a historical document — its body is left as-executed, not
+rewritten. Read it for how the work happened; do not re-execute it verbatim.
+Three corrections a re-reader needs:
+
+- **The `ledger_path()` shown in Tasks 4 and 5 (~L611-619, ~L784-792) is the
+  PRE-FIX version.** It falls back to probing whether `~/.claude` or
+  `~/.codex` exist on disk and returns `~/.claude/role-routing.jsonl` by
+  default. It was superseded twice, in commits `31e35ea` and `85eb3c2`,
+  because that version made Codex sessions write into the Claude home — and
+  could even `os.makedirs` a `~/.claude` directory into existence on a
+  Codex-only machine that never had one. Re-executing this plan verbatim
+  would reintroduce that defect. The shipped, correct `ledger_path()` resolves
+  from the hook's own install location (the parent of the directory
+  containing the script itself) and returns `None` — not a `~/.claude`
+  fallback — when that can't be determined. Treat the shipped hooks,
+  `claude-config/hooks/role-routing-ledger.sh` and
+  `claude-config/hooks/role-routing-nudge.sh`, as the source of truth, not
+  the code blocks below.
+- **Task 7 says "Add probe 6 to the doctor skill."** Probe 6 already existed
+  at the time ("Manifest sane") — the work landed as probe **7** in
+  `claude-config/skills/groundskeeper-doctor/SKILL.md`. The step content is
+  otherwise representative of what shipped, just numbered wrong.
+- **Task 6 Step 1 runs `./install.sh --verify`.** `install.sh` has never
+  supported a `--verify` flag — it exits 2 on any unrecognized flag. Run
+  verbatim, that step prints a false failure (an unknown-flag error) for a
+  reason unrelated to what the step claims to test (whether the installer
+  knows about role files/role-routing hooks). Only `install-codex.sh` has a
+  `--verify` mode.
+
 ## Global Constraints
 
 - Model bindings, verbatim: planner/reviewer `fable` (Claude) and `gpt-5.6-sol` (Codex); executor `opus` (Claude) and `gpt-5.6-terra` (Codex).

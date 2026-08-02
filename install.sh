@@ -333,7 +333,7 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     "verification-nudge.sh|Stop|"
     "skill-usage-ledger.sh|PreToolUse|Skill"
     "skill-usage-ledger.sh|UserPromptSubmit|"
-    "role-routing-ledger.sh|PreToolUse|"
+    "role-routing-ledger.sh|PreToolUse|*"
     "role-routing-nudge.sh|Stop|"
   )
 

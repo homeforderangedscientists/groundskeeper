@@ -20,7 +20,7 @@ delivers the unwrapped tool name instead.
 
 Always exits 0. This hook observes; it never blocks.
 
-Probe: see groundskeeper-doctor, probe 6.
+Probe: see groundskeeper-doctor, probe 7.
 """
 import json
 import os

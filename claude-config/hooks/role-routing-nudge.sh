@@ -16,7 +16,7 @@ In order of precedence:
 Everything else fails OPEN. Backstop, not a judge — it cannot tell whether
 the review was any good, only whether one happened.
 
-Probe: see groundskeeper-doctor, probe 6.
+Probe: see groundskeeper-doctor, probe 7.
 """
 import json
 import os

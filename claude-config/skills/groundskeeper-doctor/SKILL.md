@@ -24,7 +24,7 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
 4. **CLAUDE.md block current.** The block between the groundskeeper markers in `~/.claude/CLAUDE.md` should match the shipped fragment. If a local checkout of the repo exists, diff against `claude-config/CLAUDE.md.fragment`; otherwise check `~/.claude/.groundskeeper-manifest` has a `CLAUDE.md.block` entry and flag if the file's marker block was hand-edited since (mismatch is fine if deliberate — report it, don't "fix" it).
 
-5. **Hooks registered, executable, and firing.** Every (script, event) pair the installer registers (the `HOOK_REGS` table in `install.sh` is the source of truth — currently `trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse:Bash`, `skill-usage-ledger.sh` under **both** `PreToolUse:Skill` and `UserPromptSubmit`, `verification-nudge.sh` under `Stop`) exists in `~/.claude/hooks/`, is executable, and appears in `~/.claude/settings.json`. Probe the ledger's *both* capture paths — a model-side payload and a user-side prompt payload — because they fail independently (a ledger listening on only one event undercounts silently). And confirm it's accumulating: `~/.claude/skill-usage.jsonl` newest entry recent (`tail -1`) — a ledger that stopped growing weeks ago means the hook silently died (fail-open cuts both ways). Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
+5. **Hooks registered, executable, and firing.** Every (script, event) pair the installer registers (the `HOOK_REGS` table in `install.sh` is the source of truth — currently `trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse:Bash`, `skill-usage-ledger.sh` under **both** `PreToolUse:Skill` and `UserPromptSubmit`, `verification-nudge.sh` under `Stop`, `role-routing-ledger.sh` under `PreToolUse:*`, `role-routing-nudge.sh` under `Stop` — six scripts, seven registrations) exists in `~/.claude/hooks/`, is executable, and appears in `~/.claude/settings.json`. Probe the ledger's *both* capture paths — a model-side payload and a user-side prompt payload — because they fail independently (a ledger listening on only one event undercounts silently). And confirm it's accumulating: `~/.claude/skill-usage.jsonl` newest entry recent (`tail -1`) — a ledger that stopped growing weeks ago means the hook silently died (fail-open cuts both ways). Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
    ```bash
    echo '{"tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}' \
      | ~/.claude/hooks/trust-boundaries-guard.sh; echo "guard exit=$?"
@@ -42,12 +42,37 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
 6. **Manifest sane.** `~/.claude/.groundskeeper-manifest` exists and its keys correspond to files on disk. Entries whose files are gone mean a partial uninstall the next `--update` will silently resurrect — report them.
 
-7. **Role routing is wired, and the hooks actually fire.** Registration is not
-   evidence: Codex accepts unknown event names in `hooks.json` without error and
-   never fires them, and a Codex tool-event hook registered without a `matcher`
-   also never fires (measured: zero `PreToolUse` invocations without it, four
-   with it, same workload). Both failures look identical to a working install
-   at the file level, so probe firing.
+7. **Role routing is wired — three separate layers, and none of them proves
+   the other two.** Registration is not evidence: Codex accepts unknown event
+   names in `hooks.json` without error and never fires them, and a Codex
+   tool-event hook registered without a `matcher` also never fires (measured:
+   zero `PreToolUse` invocations without it, four with it, same workload).
+   Both failures look identical to a working install at the file level. But
+   "probe firing" is not one check either — it is three layers, each proven a
+   different way:
+
+   - **Script logic** — does the hook script itself do the right thing given a
+     payload? Proven below by piping a synthetic payload directly into the
+     script. This bypasses the harness dispatch path entirely: it passes
+     identically whether or not the harness has ever registered or invoked the
+     hook. Treat it as a unit test of the script, nothing more.
+   - **Registration correctness** — is the hook registered under the right
+     event, with the right matcher? For Codex this is `install-codex.sh
+     --verify`, which asserts the matcher **value** (not just presence) per
+     `(script, event)` pair — run that rather than re-deriving it here. For
+     Claude Code, check `~/.claude/settings.json` directly for the
+     `role-routing-ledger.sh`/`role-routing-nudge.sh` entries.
+   - **Actual harness firing** — did the harness invoke the hook during a real
+     turn? Neither of the above layers proves this. The only real evidence is
+     doing genuine work in a live session and then checking the ledger grew:
+     ```bash
+     # In a live Claude Code or Codex session, edit any file, then:
+     tail -1 ~/.claude/role-routing.jsonl   # or ~/.codex/role-routing.jsonl
+     ```
+     A fresh line with a recent `ts` after real work is the only thing that
+     proves the hook fired under harness dispatch. Do not report this layer as
+     PASS from a file-level check — mark it "not exercised this session" if
+     the manual step above wasn't run.
 
    First, report the bound model for every role — a typo'd model id falls back
    silently rather than erroring. Uses `find` rather than a bare glob because an
@@ -107,20 +132,32 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    `CROSS-CHECK UNAVAILABLE` must never be confused with a pass: a missing or
    unparseable cache means the check didn't run, not that it ran clean.
 
-   Then probe both hooks with synthetic payloads. Expect `ledger exit=0` (it
-   observes, never blocks) and `nudge exit=2` (it fires):
+   Then probe **script logic** for both hooks, in both homes, with synthetic
+   payloads — this is the "script logic" layer above, not evidence of
+   registration or firing. Expect `ledger exit=0` (it observes, never blocks)
+   and `nudge exit=2` (it fires):
    ```bash
-   D=$(mktemp -d); export GK_ROLE_LEDGER="$D/role-routing.jsonl"
-   echo '{"session_id":"probe","tool_name":"Write","tool_input":{"file_path":"/tmp/x.py"}}' \
-     | ~/.claude/hooks/role-routing-ledger.sh; echo "ledger exit=$?"
-   grep -c '"kind": "edit"' "$GK_ROLE_LEDGER"   # expect 1
-   echo '{"session_id":"probe","stop_hook_active":false}' \
-     | ~/.claude/hooks/role-routing-nudge.sh; echo "nudge exit=$?"
-   unset GK_ROLE_LEDGER; rm -rf "$D"
+   for home in ~/.claude ~/.codex; do
+     ledger="$home/hooks/role-routing-ledger.sh"
+     nudge="$home/hooks/role-routing-nudge.sh"
+     if [[ ! -e "$ledger" && ! -e "$nudge" ]]; then
+       echo "$home: SKIP (role-routing hooks not installed)"
+       continue
+     fi
+     D=$(mktemp -d); export GK_ROLE_LEDGER="$D/role-routing.jsonl"
+     echo '{"session_id":"probe","tool_name":"Write","tool_input":{"file_path":"/tmp/x.py"}}' \
+       | "$ledger"; echo "$home ledger exit=$?"
+     grep -c '"kind": "edit"' "$GK_ROLE_LEDGER"   # expect 1
+     echo '{"session_id":"probe","stop_hook_active":false}' \
+       | "$nudge"; echo "$home nudge exit=$?"
+     unset GK_ROLE_LEDGER; rm -rf "$D"
+   done
    ```
-   If the hook is absent (`No such file or directory`), report it as not
+   If a hook is absent (`No such file or directory`), report it as not
    installed rather than a failed probe — nothing here should crash the doctor
-   run.
+   run. A clean exit here is script-logic evidence only; it says nothing about
+   whether the harness ever calls this script (see "Actual harness firing"
+   above).
 
    Both hooks carry a near-identical `ledger_path()`, and both docstrings warn
    it must resolve identically in both or the nudge silently never fires —
@@ -163,15 +200,34 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    another and never sees an edit. `SKIP` is correct when that harness has no
    role-routing hooks installed.
 
-   Confirm the ledger is accumulating in real use — `tail -1
-   ~/.claude/role-routing.jsonl` should be recent. A ledger that stopped growing
-   means the hook silently died, and fail-open cuts both ways. A missing file
-   means the hook has never fired yet (correct on a fresh install).
-
-   Report the declared seat, because routing is wrong in a way nothing else
-   will surface if this disagrees with the model actually in the chair:
+   Confirm the ledger is accumulating in real use, per home — a ledger that
+   stopped growing means the hook silently died, and fail-open cuts both ways;
+   a missing file means the hook has never fired yet (correct on a fresh
+   install, and correct for a home that isn't installed at all). This is the
+   same "actual harness firing" evidence called out above — the freshest
+   signal you have without doing a live edit yourself:
    ```bash
-   grep -m1 '^seat:' ~/.claude/skills/two-model-loop/SKILL.md
+   for home in ~/.claude ~/.codex; do
+     f="$home/role-routing.jsonl"
+     if [[ -f "$f" ]]; then
+       echo "$home:"; tail -1 "$f"
+     else
+       echo "$home: no ledger yet (not installed, or hook never fired)"
+     fi
+   done
+   ```
+
+   Report the declared seat per home, because routing is wrong in a way
+   nothing else will surface if this disagrees with the model actually in the
+   chair:
+   ```bash
+   for f in ~/.claude/skills/two-model-loop/SKILL.md ~/.codex/skills/two-model-loop/SKILL.md; do
+     if [[ -f "$f" ]]; then
+       printf '%s: %s\n' "$f" "$(grep -m1 '^seat:' "$f")"
+     else
+       echo "$f: not installed"
+     fi
+   done
    ```
 
    Finally, read-only enforcement — score this honestly per harness, and do

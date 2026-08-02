@@ -49,10 +49,14 @@
 #   Hooks      — ~/.codex/hooks.json. Codex's PreToolUse payload matches
 #                Claude's field for field, so the guards port. Two caveats,
 #                both load-bearing:
-#                  1. Codex has no Stop event, so verification-nudge.sh has
-#                     no home here. It is NOT installed — a hook that can
-#                     never fire is worse than an absent one, because you
-#                     believe you are covered.
+#                  1. Codex 0.146.0 DOES have a Stop event (measured: Stop,
+#                     SessionEnd, and UserPromptSubmit all fire) — the
+#                     role-routing-nudge.sh hook below registers on it.
+#                     verification-nudge.sh is still NOT installed here, but
+#                     not because Codex lacks the event: it has not yet been
+#                     ported and verified against Codex's transcript/Stop
+#                     payload shape. A hook that can never fire is worse than
+#                     an absent one, because you believe you are covered.
 #                  2. Codex will not run a hook until you trust it. The
 #                     first interactive session after this installer runs
 #                     prompts "Hooks need review"; until you accept, every
@@ -509,7 +513,7 @@ if [[ "$INSTALL_HOOKS" == "1" && -d "$STAGE/hooks" ]]; then
       [[ "$name" == "$u" ]] && unportable=1
     done
     if [[ "$unportable" == "1" ]]; then
-      skip "$name (not installed — Codex has no Stop event for it to fire on)"
+      skip "$name (not installed — not yet ported/verified for Codex)"
       continue
     fi
     install_file "$src" "$CODEX_DIR/hooks/$name" "hooks/$name"
@@ -691,8 +695,10 @@ step "Done — $total shipped items processed"
 
 echo ""
 echo "${BOLD}What is not installed, and why:${RESET}"
-echo "  verification-nudge.sh — Codex has no Stop event. The nudge does not"
-echo "  port; the discipline still does. ${DIM}$PLAYBOOK_HOME/playbooks/verification.md${RESET}"
+echo "  verification-nudge.sh — not yet ported/verified for Codex (Codex DOES"
+echo "  have a Stop event; role-routing-nudge.sh already uses it — this one"
+echo "  just hasn't been ported). The discipline still applies without it:"
+echo "  ${DIM}$PLAYBOOK_HOME/playbooks/verification.md${RESET}"
 if [[ "$INSTALL_HOOKS" == "1" ]]; then
   echo ""
   echo "${BOLD}${YELLOW}Hooks are inert until Codex trusts them.${RESET}"
