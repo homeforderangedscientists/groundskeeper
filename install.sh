@@ -205,6 +205,19 @@ install_file() {
   fi
 }
 
+# Like install_file, but never refreshed by --update. For files that carry
+# user configuration (role files carry model bindings): an --update that
+# overwrote them would silently revert the user's chosen model.
+install_file_once() {
+  local src="$1" dest="$2" key="$3"
+  if [[ -e "$dest" && "$MODE" == "update" ]]; then
+    info "$key (install-once — not refreshed by --update; use --force)"
+    uptodate=$((uptodate + 1))
+    return
+  fi
+  install_file "$src" "$dest" "$key"
+}
+
 # --- prereq checks ----------------------------------------------------------
 
 step "Checking prerequisites"
@@ -271,6 +284,21 @@ while IFS= read -r -d '' src; do
   install_file "$src" "$CLAUDE_DIR/skills/$rel" "skills/$rel"
 done < <(find "$SRC_DIR/claude-config/skills" -type f -print0)
 
+# --- install agent role files -----------------------------------------------
+#
+# install_file_once: these carry the user's model bindings. Re-pointing a role
+# at a new model is a one-line edit here, and --update must not undo it.
+
+if [[ -d "$SRC_DIR/claude-config/agents/claude" ]]; then
+  step "Installing agent role files to $CLAUDE_DIR/agents/"
+  mkdir -p "$CLAUDE_DIR/agents"
+  for src in "$SRC_DIR/claude-config/agents/claude"/*.md; do
+    [[ -e "$src" ]] || continue
+    name="$(basename "$src")"
+    install_file_once "$src" "$CLAUDE_DIR/agents/$name" "agents/$name"
+  done
+fi
+
 # --- install hooks ------------------------------------------------------------
 #
 # Hook scripts are files (manifest-tracked like everything else); the
@@ -305,6 +333,8 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
     "verification-nudge.sh|Stop|"
     "skill-usage-ledger.sh|PreToolUse|Skill"
     "skill-usage-ledger.sh|UserPromptSubmit|"
+    "role-routing-ledger.sh|PreToolUse|"
+    "role-routing-nudge.sh|Stop|"
   )
 
   settings_json="$CLAUDE_DIR/settings.json"

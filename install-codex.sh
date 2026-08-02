@@ -116,6 +116,8 @@ HOOK_REGS=(
   "secrets-guard.sh|PreToolUse|*"
   "skill-usage-ledger.sh|PreToolUse|*"
   "skill-usage-ledger.sh|UserPromptSubmit|"
+  "role-routing-ledger.sh|PreToolUse|*"
+  "role-routing-nudge.sh|Stop|"
 )
 UNPORTABLE_HOOKS=("verification-nudge.sh")
 
@@ -217,6 +219,19 @@ install_file() {
     warn "$name (no manifest record — keeping your copy; use --force to overwrite)"
     preserved=$((preserved + 1))
   fi
+}
+
+# Like install_file, but never refreshed by --update. For files that carry
+# user configuration (role files carry model bindings): an --update that
+# overwrote them would silently revert the user's chosen model.
+install_file_once() {
+  local src="$1" dest="$2" key="$3"
+  if [[ -e "$dest" && "$MODE" == "update" ]]; then
+    info "$key (install-once — not refreshed by --update; use --force)"
+    uptodate=$((uptodate + 1))
+    return
+  fi
+  install_file "$src" "$dest" "$key"
 }
 
 # --- probe helper (verify mode) ---------------------------------------------
@@ -437,6 +452,18 @@ while IFS= read -r -d '' src; do
   rel="${src#"$STAGE/skills/"}"
   install_file "$src" "$CODEX_DIR/skills/$rel" "skills/$rel"
 done < <(find "$STAGE/skills" -type f -print0)
+
+# --- install agent role files -----------------------------------------------
+
+if [[ -d "$STAGE/agents/codex" ]]; then
+  step "Installing agent role files to $CODEX_DIR/agents/"
+  mkdir -p "$CODEX_DIR/agents"
+  for src in "$STAGE/agents/codex"/*.toml; do
+    [[ -e "$src" ]] || continue
+    name="$(basename "$src")"
+    install_file_once "$src" "$CODEX_DIR/agents/$name" "agents/$name"
+  done
+fi
 
 # --- install hooks ----------------------------------------------------------
 
