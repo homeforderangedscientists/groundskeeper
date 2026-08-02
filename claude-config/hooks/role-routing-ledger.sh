@@ -32,7 +32,7 @@ DISPATCH_KEYS = ("subagent_type", "agent_type", "agent", "name")
 
 
 def ledger_path():
-    """Resolve the ledger path.
+    """Resolve the ledger path, or None if it cannot be determined.
 
     GK_ROLE_LEDGER wins if set (the probes depend on this). Otherwise the
     ledger lives beside the hook's own install location: this script is
@@ -43,6 +43,13 @@ def ledger_path():
     machine where both happen to exist, that always resolves to ~/.claude
     regardless of which harness is actually running the hook, making
     ~/.claude load-bearing for a Codex-only install.
+
+    If __file__/dirname resolution raises, there is no safe harness-neutral
+    fallback — hardcoding ~/.claude here would make it load-bearing on a
+    Codex-only machine (it would even get created via makedirs). So this
+    returns None instead, and callers must treat None as "do nothing".
+    Must match role-routing-nudge.sh's resolution exactly, or the nudge
+    silently never fires.
     """
     override = os.environ.get("GK_ROLE_LEDGER")
     if override:
@@ -55,7 +62,7 @@ def ledger_path():
             return os.path.join(home, "role-routing.jsonl")
     except Exception:
         pass
-    return os.path.expanduser("~/.claude/role-routing.jsonl")
+    return None
 
 
 def is_edit(tool, ti):
@@ -89,12 +96,14 @@ def main():
             kind = "edit"
         if not kind:
             sys.exit(0)
+        path = ledger_path()
+        if not path:
+            sys.exit(0)
         rec = {
             "session_id": data.get("session_id") or "unknown",
             "kind": kind,
             "ts": time.time(),
         }
-        path = ledger_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a") as f:
             f.write(json.dumps(rec) + "\n")

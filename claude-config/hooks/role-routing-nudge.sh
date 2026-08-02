@@ -33,7 +33,7 @@ MESSAGE = (
 
 
 def ledger_path():
-    """Resolve the ledger path.
+    """Resolve the ledger path, or None if it cannot be determined.
 
     GK_ROLE_LEDGER wins if set (the probes depend on this). Otherwise the
     ledger lives beside the hook's own install location: this script is
@@ -43,7 +43,12 @@ def ledger_path():
     resolved by probing which of ~/.claude / ~/.codex exist on disk: on a
     machine where both happen to exist, that always resolves to ~/.claude
     regardless of which harness is actually running the hook, making
-    ~/.claude load-bearing for a Codex-only install. Must match
+    ~/.claude load-bearing for a Codex-only install.
+
+    If __file__/dirname resolution raises, there is no safe harness-neutral
+    fallback — hardcoding ~/.claude here would make it load-bearing on a
+    Codex-only machine. So this returns None instead, and the caller must
+    treat None the same as "no ledger" (fail open, exit 0). Must match
     role-routing-ledger.sh's resolution exactly, or the nudge silently
     never fires.
     """
@@ -58,7 +63,7 @@ def ledger_path():
             return os.path.join(home, "role-routing.jsonl")
     except Exception:
         pass
-    return os.path.expanduser("~/.claude/role-routing.jsonl")
+    return None
 
 
 def main():
@@ -71,9 +76,12 @@ def main():
     session = data.get("session_id")
     if not session:
         sys.exit(0)
+    path = ledger_path()
+    if not path:
+        sys.exit(0)
     edited = reviewed = False
     try:
-        with open(ledger_path()) as f:
+        with open(path) as f:
             for line in f:
                 line = line.strip()
                 if not line:
