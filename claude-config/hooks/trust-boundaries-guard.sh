@@ -13,7 +13,8 @@ playbook is for. Exit 2 blocks the tool call; stderr goes to the agent.
 Parse failures fail OPEN (exit 0): this is a backstop, not a sandbox.
 
 Installed to ~/.claude/hooks/ and registered in ~/.claude/settings.json by
-the groundskeeper installer. Probe it (groundskeeper-doctor, probe 5):
+the groundskeeper installer; to ~/.codex/hooks/ and hooks.json by
+install-codex.sh. Probe it (groundskeeper-doctor, probe 5):
 
   echo '{"tool_name":"Bash","tool_input":{"command":"git push -f"}}' \
     | ~/.claude/hooks/trust-boundaries-guard.sh   # expect exit 2
@@ -26,6 +27,27 @@ import sys
 
 RM_FORBIDDEN = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*",
                 ".git", ".git/", "*", ".."}
+
+
+def command_string(data):
+    """Pull a shell command out of the payload without trusting the tool name.
+
+    Claude Code calls its shell tool `Bash`; Codex calls its `shell` /
+    `unified_exec` and may pass argv instead of a string. Keying off the
+    payload shape rather than the tool name keeps one script correct in both
+    harnesses — and a guard that silently no-ops because it was watching for
+    a tool name the harness never emits is worse than no guard, because you
+    believe you're covered. Anything without a command reads as "" -> allow.
+    """
+    tool_input = data.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return ""
+    command = tool_input.get("command")
+    if isinstance(command, str):
+        return command
+    if isinstance(command, list):
+        return " ".join(str(part) for part in command)
+    return ""
 
 
 def segments(command):
@@ -81,9 +103,7 @@ def main():
         data = json.load(sys.stdin)
     except Exception:
         sys.exit(0)
-    if data.get("tool_name") != "Bash":
-        sys.exit(0)
-    command = data.get("tool_input", {}).get("command", "")
+    command = command_string(data)
     if not command:
         sys.exit(0)
     for tokens in segments(command):

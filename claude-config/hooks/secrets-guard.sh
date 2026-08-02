@@ -10,6 +10,9 @@ fine and encouraged; that's the pattern this guard pushes you toward.
 Exit 2 blocks; parse failures fail OPEN (backstop, not sandbox). If a secret
 already transited the transcript, blocking the command is not enough: rotate it.
 
+Matches on payload shape, not tool name, so the same script guards Claude
+Code's `Bash` and Codex's `shell` / `unified_exec` (argv form included).
+
 Probe:
   echo '{"tool_name":"Bash","tool_input":{"command":"curl -H \"x: ghp_0123456789abcdefghijklmnopqrstuvwxyz\""}}' \
     | ~/.claude/hooks/secrets-guard.sh   # expect exit 2
@@ -33,14 +36,33 @@ PATTERNS = [
 ]
 
 
+def command_string(data):
+    """Pull a shell command out of the payload without trusting the tool name.
+
+    Claude Code calls its shell tool `Bash`; Codex calls its `shell` /
+    `unified_exec` and may pass argv instead of a string. Keying off the
+    payload shape rather than the tool name keeps one script correct in both
+    harnesses — and a guard that silently no-ops because it was watching for
+    a tool name the harness never emits is worse than no guard, because you
+    believe you're covered. Anything without a command reads as "" -> allow.
+    """
+    tool_input = data.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return ""
+    command = tool_input.get("command")
+    if isinstance(command, str):
+        return command
+    if isinstance(command, list):
+        return " ".join(str(part) for part in command)
+    return ""
+
+
 def main():
     try:
         data = json.load(sys.stdin)
     except Exception:
         sys.exit(0)
-    if data.get("tool_name") != "Bash":
-        sys.exit(0)
-    command = data.get("tool_input", {}).get("command", "")
+    command = command_string(data)
     if not command:
         sys.exit(0)
     for pattern, label in PATTERNS:

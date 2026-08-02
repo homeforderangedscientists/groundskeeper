@@ -7,8 +7,13 @@ Skills fire through two disjoint paths, and each needs its own ear:
     tool call ever happens; the harness expands the skill directly —
     a ledger listening only to PreToolUse counts zero user invocations)
 
-Appends one JSONL line per firing to ~/.claude/skill-usage.jsonl:
-  {"ts", "skill", "source": "model"|"user", "cwd", "session_id"}
+Appends one JSONL line per firing to ~/.claude/skill-usage.jsonl (override
+with GROUNDSKEEPER_LEDGER):
+  {"ts", "skill", "source": "model"|"user", "harness", "cwd", "session_id"}
+
+One ledger across harnesses: Claude Code and Codex both write here, and the
+"harness" field keeps the counts separable. Codex is identified by `turn_id`,
+which its hook schema documents as a Codex extension to the payload.
 
 User-path caveat: any leading "/word" is logged, including built-in
 commands (/help, /config) — filter at aggregation time; names tell.
@@ -38,6 +43,11 @@ def extract(data):
     return None
 
 
+def ledger_path():
+    return os.path.expanduser(
+        os.environ.get("GROUNDSKEEPER_LEDGER", "~/.claude/skill-usage.jsonl"))
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -50,10 +60,13 @@ def main():
                   .isoformat(timespec="seconds"),
             "skill": skill,
             "source": source,
+            "harness": "codex" if "turn_id" in data else "claude",
             "cwd": data.get("cwd", ""),
             "session_id": data.get("session_id", ""),
         }
-        with open(os.path.expanduser("~/.claude/skill-usage.jsonl"), "a") as f:
+        path = ledger_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
             f.write(json.dumps(line) + "\n")
     except Exception:
         pass
