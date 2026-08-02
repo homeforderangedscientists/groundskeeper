@@ -51,6 +51,7 @@ Task-to-playbook map for common situations:
 | Pre-code product elicitation | `the-loop.md`, `mental-models.md` |
 | Running in a non-Claude harness or switching models | `models-and-harnesses.md`, `workspace.md` |
 | Downgrading model tier or onboarding an unfamiliar model | `model-calibration.md`, `models-and-harnesses.md` |
+| Splitting work across two model tiers (planner/executor) | `models-and-harnesses.md`, `model-calibration.md` |
 
 ## Conflict resolution
 
