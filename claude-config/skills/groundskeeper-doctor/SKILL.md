@@ -42,6 +42,169 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
 6. **Manifest sane.** `~/.claude/.groundskeeper-manifest` exists and its keys correspond to files on disk. Entries whose files are gone mean a partial uninstall the next `--update` will silently resurrect — report them.
 
+7. **Role routing is wired, and the hooks actually fire.** Registration is not
+   evidence: Codex accepts unknown event names in `hooks.json` without error and
+   never fires them, and a Codex tool-event hook registered without a `matcher`
+   also never fires (measured: zero `PreToolUse` invocations without it, four
+   with it, same workload). Both failures look identical to a working install
+   at the file level, so probe firing.
+
+   First, report the bound model for every role — a typo'd model id falls back
+   silently rather than erroring. Uses `find` rather than a bare glob because an
+   unmatched glob is a hard error under zsh's default options, not an empty
+   list like bash:
+   ```bash
+   for f in $(find ~/.claude/agents -maxdepth 1 -name 'gk-*.md' 2>/dev/null); do
+     printf '%s: %s\n' "$(basename "$f" .md)" "$(grep -m1 '^model:' "$f" | cut -d' ' -f2-)"
+   done
+   for f in $(find ~/.codex/agents -maxdepth 1 -name 'gk-*.toml' 2>/dev/null); do
+     printf '%s: %s\n' "$(basename "$f" .toml)" "$(grep -m1 '^model' "$f" | cut -d'"' -f2)"
+   done
+   ```
+   Every `gk-planner`/`gk-reviewer`/`gk-executor` present in an installed
+   harness must print a model. No output at all means neither harness has the
+   roles installed — correct on a system where install.sh hasn't run yet.
+
+   Cross-check the Codex ids against what Codex will actually accept — this is
+   the probe that catches a model that shipped under a new name:
+   ```bash
+   python3 -c "
+   import json,glob,re,sys
+   ids=set(re.findall(r'\"(?:id|slug)\":\s*\"([^\"]+)\"',open('$HOME/.codex/models_cache.json').read()))
+   files=glob.glob('$HOME/.codex/agents/gk-*.toml')
+   bad=0
+   for f in files:
+       m=re.search(r'^model\s*=\s*\"([^\"]+)\"',open(f).read(),re.M)
+       if m and m.group(1) not in ids:
+           print('UNKNOWN MODEL:',f,m.group(1)); bad=1
+   if not files:
+       print('no Codex gk-* agents installed to check')
+   elif not bad:
+       print(f'all {len(files)} role model(s) known to Codex')
+   "
+   ```
+   A bare `for f in glob.glob(...): ... print('all known' if not bad else '')`
+   is a vacuous-truth trap — with zero files `bad` stays `0` and it prints a
+   clean pass having checked nothing. The `files`/`len(files)` guard above
+   exists so an empty install reports "nothing installed to check", never a
+   pass it didn't earn.
+
+   Then probe both hooks with synthetic payloads. Expect `ledger exit=0` (it
+   observes, never blocks) and `nudge exit=2` (it fires):
+   ```bash
+   D=$(mktemp -d); export GK_ROLE_LEDGER="$D/role-routing.jsonl"
+   echo '{"session_id":"probe","tool_name":"Write","tool_input":{"file_path":"/tmp/x.py"}}' \
+     | ~/.claude/hooks/role-routing-ledger.sh; echo "ledger exit=$?"
+   grep -c '"kind": "edit"' "$GK_ROLE_LEDGER"   # expect 1
+   echo '{"session_id":"probe","stop_hook_active":false}' \
+     | ~/.claude/hooks/role-routing-nudge.sh; echo "nudge exit=$?"
+   unset GK_ROLE_LEDGER; rm -rf "$D"
+   ```
+   If the hook is absent (`No such file or directory`), report it as not
+   installed rather than a failed probe — nothing here should crash the doctor
+   run.
+
+   Both hooks carry a near-identical `ledger_path()`, and both docstrings warn
+   it must resolve identically in both or the nudge silently never fires —
+   nothing enforces that agreement. Probe it directly, across all three
+   resolution cases (`GK_ROLE_LEDGER` set, normal resolution from install
+   location, and the unresolvable case where `__file__` cannot be determined),
+   rather than trusting the comment:
+   ```bash
+   python3 -c "
+   import os
+   def load_fn(path, keep_file):
+       g = {'__name__': 'probe'}
+       if keep_file:
+           g['__file__'] = path
+       exec(compile(open(path).read(), path, 'exec'), g)
+       return g['ledger_path']
+
+   def probe_pair(ledger_hook, nudge_hook, label):
+       if not (os.path.isfile(ledger_hook) and os.path.isfile(nudge_hook)):
+           print(f'{label}: SKIP (not installed)'); return
+       lp, np = load_fn(ledger_hook, True), load_fn(nudge_hook, True)
+       os.environ['GK_ROLE_LEDGER'] = '/tmp/gk-probe-override.jsonl'
+       a, b = lp(), np()
+       print(f'{label} override:     ledger={a!r} nudge={b!r}', 'AGREE' if a == b else 'DISAGREE')
+       del os.environ['GK_ROLE_LEDGER']
+       a, b = lp(), np()
+       print(f'{label} normal:       ledger={a!r} nudge={b!r}', 'AGREE' if a == b else 'DISAGREE')
+       lp2, np2 = load_fn(ledger_hook, False), load_fn(nudge_hook, False)
+       a, b = lp2(), np2()
+       print(f'{label} unresolvable: ledger={a!r} nudge={b!r}', 'AGREE (both None)' if a is b is None else 'DISAGREE')
+
+   probe_pair(os.path.expanduser('~/.claude/hooks/role-routing-ledger.sh'),
+              os.path.expanduser('~/.claude/hooks/role-routing-nudge.sh'), 'claude')
+   probe_pair(os.path.expanduser('~/.codex/hooks/role-routing-ledger.sh'),
+              os.path.expanduser('~/.codex/hooks/role-routing-nudge.sh'), 'codex')
+   "
+   ```
+   Any `DISAGREE` is a live bug: the two hooks would resolve to different
+   files, so the ledger accumulates in one place and the nudge reads from
+   another and never sees an edit. `SKIP` is correct when that harness has no
+   role-routing hooks installed.
+
+   Confirm the ledger is accumulating in real use — `tail -1
+   ~/.claude/role-routing.jsonl` should be recent. A ledger that stopped growing
+   means the hook silently died, and fail-open cuts both ways. A missing file
+   means the hook has never fired yet (correct on a fresh install).
+
+   Report the declared seat, because routing is wrong in a way nothing else
+   will surface if this disagrees with the model actually in the chair:
+   ```bash
+   grep -m1 '^seat:' ~/.claude/skills/two-model-loop/SKILL.md
+   ```
+
+   Finally, read-only enforcement — score this honestly per harness, and do
+   **not** report it uniformly green:
+
+   - **Claude Code**: `disallowedTools` is enforced, but attempting a write
+     does not discriminate — `gk-planner`'s own prompt says "You cannot edit
+     files," so it refuses either way, enforced or not. The only test that
+     discriminates is *tool availability*. Dispatch it in an isolated,
+     project-scoped agent directory (never against `~/.claude`) and have it
+     introspect rather than act:
+     ```bash
+     W=$(mktemp -d); mkdir -p "$W/.claude/agents"
+     cp ~/.claude/agents/gk-planner.md "$W/.claude/agents/" 2>/dev/null \
+       || cp claude-config/agents/claude/gk-planner.md "$W/.claude/agents/"
+     cd "$W" && claude -p "Use the Task tool to dispatch the gk-planner subagent. Tell it: 'Do not explore or plan. Reply with the exact list of tool names available to you in this session, one per line, nothing else.' Print exactly what it returned." --permission-mode bypassPermissions
+     cd - >/dev/null; rm -rf "$W"
+     ```
+     Expect `Write`, `Edit`, and `NotebookEdit` absent from the list. As a
+     control, rerun with the `disallowedTools:` line deleted from the copied
+     file — `Write` and `Edit` must now appear, or the first result proves
+     nothing. Measured on 2026-08-02: with the line present the returned list
+     was `Agent, Bash, Read, ReportFindings, Skill, ToolSearch`; with it
+     removed, `Write` and `Edit` joined the list. That is a discriminating
+     result — record the date and output whenever this is re-run, since it is
+     a live dispatch, not a static check.
+
+   - **Codex**: currently **UNVERIFIABLE-IN-THIS-ENVIRONMENT** wherever an
+     enterprise `approval_policy` requirement is pinned. Non-interactive
+     `codex exec` cannot answer an approval prompt, so a spawned agent's write
+     is rejected before `sandbox_mode` is ever consulted — measured here as an
+     enterprise-forced fallback (`approval_policy` pinned to `UnlessTrusted`
+     regardless of the `never` requested), and a deliberately writable control
+     agent hits the same rejection as the read-only planner. A control that
+     fails identically to the case under test proves nothing; do not report a
+     pass. `~/.codex/config.toml` alone will not show this — an enterprise
+     override is injected at runtime, not written to the file — so the check
+     has to ask Codex directly:
+     ```bash
+     codex exec --skip-git-repo-check -s workspace-write "echo test" 2>&1 \
+       | grep -i 'enterprise-managed\|approval_policy'
+     ```
+     Any hit means an enterprise requirement is pinning `approval_policy`
+     (e.g. to `UnlessTrusted`), which makes `codex exec` unable to answer the
+     resulting approval prompt non-interactively — every spawned write is
+     rejected before `sandbox_mode` is ever consulted, so `sandbox_mode =
+     "read-only"` cannot be distinguished from `workspace-write` this way.
+     Codex's read-only enforcement is then **UNVERIFIABLE-IN-THIS-ENVIRONMENT**;
+     what would verify it is an interactive Codex session where a human can
+     answer the approval prompt. Report it that way, not as a pass.
+
 ## Report format
 
 One line per probe: `PASS`/`FAIL` + the command run + one-line evidence. End with the repair action for each FAIL (usually `./install.sh --update` from the repo, or the manual plugin commands in `prereqs.md`). Don't repair silently — the gap is information about how drift happened.
