@@ -85,7 +85,8 @@ Three roles × two harnesses = six files, each self-contained.
 | Format | YAML frontmatter + markdown body | TOML |
 | Role prompt | markdown body | `developer_instructions` |
 | Model binding | `model:` | `model` |
-| Read-only enforcement | `tools:` allowlist | `sandbox_mode = "read-only"` |
+| Read-only enforcement | `disallowedTools:` denylist | `sandbox_mode = "read-only"` |
+| Reasoning effort | `effort:` | `model_reasoning_effort` |
 | Dispatch | `Agent` tool | `spawn_agent` tool |
 | Project override | `.claude/agents/` | `.codex/agents/` |
 
@@ -125,11 +126,20 @@ developer_instructions = """
 name: gk-planner
 description: Authors an implementation plan before any code is written. Read-only.
 model: fable
-tools: Read, Grep, Glob, Bash, WebFetch
+effort: high
+disallowedTools: Write, Edit, NotebookEdit
 ---
 
 <same role prompt>
 ```
+
+Read-only is enforced with `disallowedTools` rather than a `tools` allowlist.
+Two documented behaviours make the allowlist the wrong tool: a `tools` list that
+resolves to nothing causes the subagent to fail to launch, and background
+subagents have their built-in tool set filtered independently, so the same
+allowlist resolves differently in the foreground and the background. A denylist
+inherits the normal pool and subtracts exactly the write verbs, which is the
+property actually wanted.
 
 The other two roles follow the same shape with different prompts, models, and —
 for `gk-executor` — write access.
@@ -162,11 +172,28 @@ carried by three layers rather than by the model's judgment.
    dispatch `gk-planner`; after implementation, dispatch `gk-reviewer`; the
    reviewer's verdict is the evidence, not the executor's own summary.
 
-2. **Hook — `role-routing-nudge.sh` on `Stop`.** The layer that does not
-   degrade, and the same shape as the existing `verification-nudge.sh`. At turn
-   end: if the session edited files and no `gk-reviewer` was dispatched, nudge.
-   Non-blocking, matching existing precedent in this repo. `Stop` fires in both
-   harnesses (verified below).
+2. **Hooks — a ledger on `PreToolUse`, a nudge on `Stop`.** The layer that does
+   not degrade. Two scripts rather than one, because transcript parsing is not
+   portable (see below):
+
+   - `role-routing-ledger.sh` on `PreToolUse` (matcher `*`) records two facts
+     per session to `role-routing.jsonl`: a file was edited, and `gk-reviewer`
+     was dispatched. Detection is by **payload shape**, never by tool name —
+     the rule commit `117d744` already established for the other guards.
+   - `role-routing-nudge.sh` on `Stop` reads that ledger for the current
+     `session_id`. Edits recorded, no reviewer recorded → nudge. Non-blocking,
+     matching `verification-nudge.sh` precedent.
+
+   This mirrors the existing `skill-usage-ledger.sh` pattern and sidesteps
+   transcript parsing entirely, which matters because the two harnesses'
+   transcript schemas share nothing: Claude writes
+   `{"type":"assistant","message":{"content":[…]}}`, Codex writes
+   `{"type":"response_item","payload":{…}}`. Worse, Codex runs `code_mode_host`
+   by default, so in the *transcript* a file edit appears as a `custom_tool_call`
+   named `exec` whose real operation is buried in a JavaScript string
+   (`await tools.apply_patch("*** Begin Patch…")`). Any transcript-driven edit
+   detection would have to parse that. The `PreToolUse` payload does not have
+   this problem — it delivers the unwrapped, semantic tool name.
 
 3. **The seat, as one documented line.** The skill declares the seat in its
    frontmatter — `seat: executor` or `seat: planner` — and branches its
@@ -231,18 +258,37 @@ FIRED: ['SessionEnd', 'Stop', 'UserPromptSubmit']
 fired and produced no error, including under `--strict-config`. This is the
 basis for the doctor probe above.
 
+**A `matcher` is required on tool events, or the hook silently never fires.**
+`PreToolUse` and `PostToolUse` registered *without* a `matcher` did not fire once
+across a run that made four tool calls. Re-registered with `"matcher": "*"`, the
+same run produced `{'PreToolUse': 4, 'PostToolUse': 1, 'Stop': 1}`. Lifecycle
+events (`Stop`, `UserPromptSubmit`, `SessionEnd`) fire without a matcher. The
+existing `hooks.json` already gets this right; the new registration must too,
+and the doctor probe must confirm firing rather than registration.
+
+**`PreToolUse` delivers unwrapped tool names**, despite `code_mode_host` wrapping
+the same call in the transcript:
+
+```
+tool_name:  apply_patch
+tool_input: {"command": "*** Begin Patch\n*** Add File: probe2.txt\n+world\n*** End Patch"}
+```
+
+This is why detection lives on `PreToolUse` and not in the transcript.
+
+**Codex `Stop` payload is field-compatible with Claude's** — it carries
+`session_id`, `transcript_path`, `stop_hook_active`, and `model`.
+
 **Model ids valid** per `~/.codex/models_cache.json`: `gpt-5.6-sol`,
 `gpt-5.6-terra`, `gpt-5.6-luna`.
 
 **Feature flags:** `multi_agent` is stable and on. `multi_agent_v2` is stable
 but off by default.
 
-### Not yet verified
-
-- **Claude Code agent frontmatter accepts `model: fable`.** The `Agent` tool
-  exposes `fable` in its model enum, so this is very likely, but it was not
-  tested. Verify before implementation by creating one agent file and
-  dispatching it.
+**Claude Code frontmatter** (from the subagent reference): `model` accepts
+`sonnet`, `opus`, `haiku`, `fable`, a full model ID, or `inherit`, defaulting to
+`inherit`. `fable` is valid, closing the last open question from design. The
+`disallowedTools` and `effort` fields are documented and used above.
 
 ## Out of scope
 
