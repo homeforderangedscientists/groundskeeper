@@ -321,6 +321,11 @@ if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
   # hook layer never installed. Never manifest-tracked — it's user data.
   [[ -f "$CLAUDE_DIR/skill-usage.jsonl" ]] || : > "$CLAUDE_DIR/skill-usage.jsonl"
 
+  # Same reasoning for the role-routing ledger: created empty at install,
+  # never truncated on --update/--force. Missing = hook layer never
+  # installed; empty = installed, hook never fired; non-empty = working.
+  [[ -f "$CLAUDE_DIR/role-routing.jsonl" ]] || : > "$CLAUDE_DIR/role-routing.jsonl"
+
   # Registrations: "<script>|<event>|<matcher>" (empty matcher = event-level
   # hook, e.g. Stop). Idempotency key is the script filename.
   # A script may register under MORE THAN ONE event (the usage ledger

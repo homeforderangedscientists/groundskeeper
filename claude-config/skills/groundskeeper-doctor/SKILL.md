@@ -200,19 +200,28 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    another and never sees an edit. `SKIP` is correct when that harness has no
    role-routing hooks installed.
 
-   Confirm the ledger is accumulating in real use, per home — a ledger that
-   stopped growing means the hook silently died, and fail-open cuts both ways;
-   a missing file means the hook has never fired yet (correct on a fresh
-   install, and correct for a home that isn't installed at all). This is the
-   same "actual harness firing" evidence called out above — the freshest
-   signal you have without doing a live edit yourself:
+   Confirm the ledger is accumulating in real use, per home. Since the
+   installer now creates `role-routing.jsonl` empty at install time (same
+   convention as `skill-usage.jsonl`), missing and empty are no longer the
+   same thing and must be reported as three distinguishable states:
+   **missing** (that harness's install predates this feature, or the
+   harness isn't installed at all — repair with `install.sh`/
+   `install-codex.sh`), **empty** (installed correctly, hook has never
+   fired — correct and expected right after a fresh install), and
+   **non-empty** (working — show the freshest record). A ledger that
+   stopped growing between doctor runs is still the same "hook silently
+   died" signal as before; fail-open cuts both ways. This is the same
+   "actual harness firing" evidence called out above — the freshest signal
+   you have without doing a live edit yourself:
    ```bash
    for home in ~/.claude ~/.codex; do
      f="$home/role-routing.jsonl"
-     if [[ -f "$f" ]]; then
-       echo "$home:"; tail -1 "$f"
+     if [[ ! -f "$f" ]]; then
+       echo "$home: MISSING (install predates this feature, or that harness isn't installed)"
+     elif [[ ! -s "$f" ]]; then
+       echo "$home: EMPTY (installed, hook has never fired)"
      else
-       echo "$home: no ledger yet (not installed, or hook never fired)"
+       echo "$home: NON-EMPTY"; tail -1 "$f"
      fi
    done
    ```

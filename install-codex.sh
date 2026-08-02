@@ -525,6 +525,13 @@ if [[ "$INSTALL_HOOKS" == "1" && -d "$STAGE/hooks" ]]; then
   mkdir -p "$PLAYBOOK_HOME"
   [[ -f "$PLAYBOOK_HOME/skill-usage.jsonl" ]] || : > "$PLAYBOOK_HOME/skill-usage.jsonl"
 
+  # role-routing.jsonl is per-harness (lives at $CODEX_DIR, not
+  # $PLAYBOOK_HOME) — role-routing-ledger.sh resolves it relative to its
+  # own install location, not to PLAYBOOK_HOME. Same empty-at-install
+  # reasoning: missing = hook layer never installed; empty = installed,
+  # never fired; non-empty = working. Never truncated on --update/--force.
+  [[ -f "$CODEX_DIR/role-routing.jsonl" ]] || : > "$CODEX_DIR/role-routing.jsonl"
+
   # hooks.json shape (confirmed against codex-cli 0.144.5's parser):
   #   {"description": str, "hooks": {"<Event>": [{"matcher": str,
   #     "hooks": [{"type": "command", "command": str}]}]}}
