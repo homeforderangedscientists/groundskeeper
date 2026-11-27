@@ -7,9 +7,9 @@ argument-hint: "[bug or bug-class to diagnose]"
 
 # Diagnosis Lab
 
-Load `~/.claude/playbooks/diagnosis.md` for the full playbook.
+Load `${CLAUDE_PLUGIN_ROOT}/playbooks/diagnosis.md` for the full playbook.
 
-`superpowers:systematic-debugging` owns the debugging sequence — reproduce, isolate, hypothesize, test — and fires on any bug. This skill is the *lab* layer on top: what to build and read when the sequence needs evidence that doesn't exist yet, and what to do after the fix confirms.
+`superpowers:systematic-debugging` owns the debugging sequence — reproduce, isolate, hypothesize, test. This skill is the *lab* layer on top: what to build and read when the sequence needs evidence that doesn't exist yet, and what to do after the fix confirms.
 
 The scarce resource in debugging isn't fixes — I can generate plausible fixes indefinitely — it's *evidence*. These are the moves that manufacture and read evidence.
 

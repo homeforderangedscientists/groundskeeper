@@ -31,17 +31,20 @@
 # Flags:
 #   --no-hooks            — Skip the hook layer entirely.
 #   --with-plugin-skills  — Also copy the skills from any Claude Code
-#                           marketplace plugins found on disk (superpowers,
-#                           example-skills) into ~/.codex/skills/. Codex has
-#                           no marketplace equivalent, so this is a one-way
-#                           copy, not a subscription.
+#                           marketplace plugins found on disk (e.g.
+#                           superpowers) into ~/.codex/skills/. This is a
+#                           one-way copy, not a subscription — and it copies
+#                           third-party instructions, so read what you are
+#                           copying.
 #
 # What ports and what does not:
 #   Playbooks  — plain markdown, no harness dependency. Installed to
 #                $PLAYBOOK_HOME/playbooks/ (default ~/.claude/playbooks/,
-#                which is where every skill's "Load ..." pointer already
-#                aims). Nothing about that path requires Claude Code to be
-#                installed; it is just a directory.
+#                shared with a Claude Code copy-install). Nothing about
+#                that path requires Claude Code to be installed; it is just
+#                a directory. If Claude Code has groundskeeper as a PLUGIN
+#                instead, its playbooks live in the plugin cache and this
+#                installer's copy is simply Codex's own.
 #   Skills     — ~/.codex/skills/<name>/SKILL.md. Same format, same
 #                frontmatter. Codex ignores the extra `user-invocable:` and
 #                `argument-hint:` keys a few of them carry.
@@ -85,7 +88,7 @@ for arg in "$@"; do
     --no-hooks) INSTALL_HOOKS=0 ;;
     --with-plugin-skills) PLUGIN_SKILLS=1 ;;
     --help|-h)
-      sed -n '2,72p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'
+      awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]:-$0}" 2>/dev/null
       exit 0
       ;;
     -*) echo "unknown flag: $arg (use --help)" >&2; exit 2 ;;
@@ -105,10 +108,9 @@ START_MARKER="# <<< groundskeeper engineer+agent playbook >>>"
 END_MARKER="# <<< end groundskeeper >>>"
 MANIFEST="$CODEX_DIR/.groundskeeper-manifest"
 
-# Skills reference their playbook by absolute path ("Load ~/.claude/
-# playbooks/X.md"). If PLAYBOOK_HOME is not the default, every shipped file
-# is rewritten at stage time so the pointers still resolve.
-DEFAULT_PLAYBOOK_HOME="$HOME/.claude"
+# Skills reference their playbook as ${CLAUDE_PLUGIN_ROOT}/playbooks/X.md.
+# Every shipped file is rewritten at stage time so the pointers resolve to
+# $PLAYBOOK_HOME/playbooks/ (see the stage section).
 
 # Hook registrations: "<script>|<event>|<matcher>" (empty matcher = no
 # matcher key). verification-nudge.sh is deliberately absent — see the
@@ -431,7 +433,7 @@ case "$MODE" in
   force)   step "Mode: ${RED}${BOLD}force${RESET} ${BOLD}(overwrite all shipped files)${RESET}" ;;
 esac
 
-# --- stage (with playbook-path rewrite) -------------------------------------
+# --- stage (with path rewrite) ----------------------------------------------
 #
 # Everything installs from a staging copy, so a rewritten path is what gets
 # SHA'd into the manifest. Rewriting after install would make every file look
@@ -441,30 +443,44 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$SRC_DIR/claude-config/." "$STAGE/"
 
-if [[ "$PLAYBOOK_HOME" != "$DEFAULT_PLAYBOOK_HOME" ]]; then
-  step "Rewriting playbook pointers to $PLAYBOOK_HOME/playbooks/"
-  python3 - "$STAGE" "$PLAYBOOK_HOME" <<'PYEOF'
+# The shipped files name their own location as ${CLAUDE_PLUGIN_ROOT}, which
+# Claude Code substitutes for a plugin install. Codex has no such
+# substitution, so every pointer is rewritten here to where the file will
+# actually live: playbooks under $PLAYBOOK_HOME (shared with a Claude Code
+# copy-install), everything else under $CODEX_DIR.
+step "Resolving path pointers"
+python3 - "$STAGE" "$PLAYBOOK_HOME" "$CODEX_DIR" "$HOME" <<'PYEOF'
 import os, sys
-stage, home = sys.argv[1], sys.argv[2]
-old = "~/.claude/playbooks/"
-new = os.path.join(home, "playbooks") + "/"
+stage, pb_home, codex_dir, home = sys.argv[1:5]
+def tilde(p):
+    # Keep the default locations readable: ~/.claude, ~/.codex.
+    return "~" + p[len(home):] if home and (p == home or p.startswith(home + os.sep)) else p
+token = "${CLAUDE_PLUGIN_ROOT}"
+pairs = [(token + "/playbooks/", tilde(os.path.join(pb_home, "playbooks")) + "/"),
+         (token, tilde(codex_dir))]
 count = 0
 for root, _dirs, files in os.walk(stage):
     for name in files:
+        if not name.endswith((".md", ".fragment", ".js")):
+            continue
         path = os.path.join(root, name)
         try:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
         except (UnicodeDecodeError, OSError):
             continue
-        if old in text:
+        if token in text:
+            for old, new in pairs:
+                text = text.replace(old, new)
             with open(path, "w", encoding="utf-8") as f:
-                f.write(text.replace(old, new))
+                f.write(text)
             count += 1
 print(count)
 PYEOF
-  ok "pointers rewritten"
+if grep -rqF '${CLAUDE_PLUGIN_ROOT}' "$STAGE/playbooks" "$STAGE/skills" "$STAGE/CLAUDE.md.fragment" 2>/dev/null; then
+  fail "path rewrite left an unresolved \${CLAUDE_PLUGIN_ROOT} in the staged files"
 fi
+ok "pointers resolved"
 
 # --- install playbooks ------------------------------------------------------
 
@@ -484,6 +500,22 @@ while IFS= read -r -d '' src; do
   rel="${src#"$STAGE/skills/"}"
   install_file "$src" "$CODEX_DIR/skills/$rel" "skills/$rel"
 done < <(find "$STAGE/skills" -type f -print0)
+
+# --- install workflow scripts (reference copy) -------------------------------
+#
+# These are Claude Code workflow scripts; Codex cannot run them. They are
+# installed anyway so that the skills' pointers to them resolve, and because
+# the script is a readable statement of the fleet's shape.
+
+if [[ -d "$STAGE/workflows" ]]; then
+  step "Installing workflow scripts to $CODEX_DIR/workflows/ (reference only)"
+  mkdir -p "$CODEX_DIR/workflows"
+  for src in "$STAGE/workflows"/*.js; do
+    [[ -e "$src" ]] || continue
+    name="$(basename "$src")"
+    install_file "$src" "$CODEX_DIR/workflows/$name" "workflows/$name"
+  done
+fi
 
 # --- install agent role files -----------------------------------------------
 
@@ -505,13 +537,20 @@ if [[ "$INSTALL_HOOKS" == "1" && -d "$STAGE/hooks" ]]; then
 
   # Only the hooks that have a Codex event to fire on. A script installed
   # without a live registration is a hook you believe in and don't have.
-  for src in "$STAGE/hooks"/*; do
+  # Scripts only: hooks.json there is the Claude Code plugin's registration
+  # file, not Codex's.
+  for src in "$STAGE/hooks"/*.sh; do
     [[ -f "$src" ]] || continue
     name="$(basename "$src")"
     unportable=0
     for u in "${UNPORTABLE_HOOKS[@]}"; do
       [[ "$name" == "$u" ]] && unportable=1
     done
+    if [[ "$name" == "session-context.sh" ]]; then
+      # Delivers the always-on rules for Claude Code plugin installs; here
+      # they go into AGENTS.md instead.
+      continue
+    fi
     if [[ "$unportable" == "1" ]]; then
       skip "$name (not installed — not yet ported/verified for Codex)"
       continue

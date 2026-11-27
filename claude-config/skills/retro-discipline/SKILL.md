@@ -5,7 +5,7 @@ description: Use when deciding whether to write a retro, after a release, or rig
 
 # Retro Discipline
 
-Load `~/.claude/playbooks/retros.md` for the full reasoning. Apply these rules.
+Load `${CLAUDE_PLUGIN_ROOT}/playbooks/retros.md` for the full reasoning. Apply these rules.
 
 ## When to write a retro
 

@@ -1,40 +1,42 @@
 # Groundskeeper
 
-The engineer + agent playbook — a field manual for partnering an engineer with a coding agent, distilled into rule-first playbooks and installable task-triggered skills. Written for Claude Code first, portable by design: the practice works with any capable model (Claude, GPT, GLM, Qwen) in any harness (Claude Code, Codex, opencode, Cursor) — see `playbooks/models-and-harnesses.md` for the translation layer.
+The engineer + agent playbook — a field manual for partnering an engineer with a coding agent, as rule-first playbooks, task-triggered skills, role-bound agents, and guard hooks. Written for Claude Code first, portable by design: see `claude-config/playbooks/models-and-harnesses.md` for the translation layer.
+
+Two kinds of rule run through all of it. **Evidence rules** — verify before claiming, probe what you believe, confirm before the irreversible, write the retro — hold at every task size and every model tier. **Pacing rules** — how much brainstorming, planning, and step-splitting a task gets — scale with the task's risk and the model doing it, and are re-measured when the model changes.
 
 ## Install
+
+### Claude Code — as a plugin (preferred)
+
+```bash
+claude plugin marketplace add homeforderangedscientists/groundskeeper
+claude plugin install groundskeeper@groundskeeper
+```
+
+Or, in one step, from inside Claude Code: `/plugin install groundskeeper --marketplace homeforderangedscientists/groundskeeper`.
+
+The plugin carries the skills (namespaced `groundskeeper:*`), the three role agents, the hooks, the playbooks, the audit workflow script, and the eval suite. Update with `claude plugin update groundskeeper@groundskeeper`; remove with `claude plugin uninstall groundskeeper@groundskeeper`. Nothing is written to your `settings.json` or `CLAUDE.md`: hooks register from the plugin, and the always-on rules arrive through a `SessionStart` hook.
+
+Then install the companion plugin if you want it (see [Companion plugin](#companion-plugin)), restart Claude Code, and run `/groundskeeper:groundskeeper-doctor`.
+
+### Claude Code — by copying files (fallback)
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/homeforderangedscientists/groundskeeper/main/install.sh)"
 ```
 
-The installer is **additive by default**: it never overwrites existing playbooks, skills, or CLAUDE.md content. Run it twice and the second run is a no-op except for new files upstream.
+For machines where plugins are unavailable or unwanted. It copies the same payload into `~/.claude/`, registers hooks in `settings.json`, and splices the always-on rules into `~/.claude/CLAUDE.md` between marker lines. It is additive by default and tracks each file's SHA256 in `~/.claude/.groundskeeper-manifest`:
 
-The installer also installs the marketplace plugins that complete the environment (via the `claude` CLI): [`superpowers`](https://github.com/obra/superpowers), which five playbooks layer on, and [`example-skills`](https://github.com/anthropics/skills) from Anthropic, which carries the recommended `webapp-testing` and `skill-creator` skills. Pass `--no-plugins` to skip that step; if the `claude` CLI isn't on PATH, the installer prints the manual commands and continues.
+| Mode | What it does |
+|---|---|
+| *(default)* | Installs missing files; never overwrites |
+| `--update` | Refreshes files you have not modified; keeps and lists the ones you have. Role files are never refreshed, because they hold your model bindings |
+| `--force` | Overwrites every shipped file. Destructive |
+| `--uninstall` | Removes unmodified files this script installed, its hook registrations (after backing up `settings.json`), and the `CLAUDE.md` block. Edited files are kept and listed; add `--force` to remove those too. Ledgers are never removed |
 
-After installing, restart Claude Code. Then read `~/.claude/playbooks/INDEX.md` for the task-to-playbook map.
+**Use one form, not both** — the same skills would load twice. To move from a copy-install to the plugin, run `./install.sh --uninstall` first. `groundskeeper-doctor` reports a stacked install as a failure.
 
-### Update to latest upstream
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/homeforderangedscientists/groundskeeper/main/install.sh)" _ --update
-```
-
-Update mode refreshes only the shipped files you haven't modified. The installer tracks each file's SHA256 at install time in `~/.claude/.groundskeeper-manifest`. On `--update`, for each shipped file:
-
-- If your on-disk copy matches the recorded SHA (you haven't edited it) → refresh to upstream.
-- If your on-disk copy differs (you edited it) → preserve your copy, report it.
-- If the file is new upstream (not in your manifest) → install fresh.
-
-Preserved files are listed explicitly at the end so you can decide whether to merge upstream changes manually or re-run with `--force`.
-
-### Force overwrite (destructive)
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/homeforderangedscientists/groundskeeper/main/install.sh)" _ --force
-```
-
-Force mode overwrites every shipped file regardless of local modifications. Use only when you want to discard your local changes and reset to upstream.
+**If you are updating a copy-install from before 2026-11:** role files are install-once, so `--update` will leave your old model bindings in place. Compare them with `claude-config/agents/` and re-point by hand (the executor moved to `sonnet`; the Codex roles moved a model generation).
 
 ### Codex
 
@@ -42,118 +44,100 @@ Force mode overwrites every shipped file regardless of local modifications. Use 
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/homeforderangedscientists/groundskeeper/main/install-codex.sh)"
 ```
 
-`install-codex.sh` targets `~/.codex/` and takes the same `--update` / `--force` modes, plus `--verify`. Both installers can run on the same machine: playbooks install once, to `~/.claude/playbooks/`, and both harnesses read them from there (it's a plain directory — nothing about that path requires Claude Code). Override with `PLAYBOOK_HOME=...` and the skills' playbook pointers are rewritten to match.
-
-The layer mapping (the general version is in `playbooks/models-and-harnesses.md`):
+`install-codex.sh` targets `~/.codex/` and takes `--update`, `--force`, and `--verify`. Playbooks install to `~/.claude/playbooks/` by default (a plain directory; nothing about it requires Claude Code) — override with `PLAYBOOK_HOME=...`.
 
 | Layer | Claude Code | Codex |
 |---|---|---|
-| Playbooks | `~/.claude/playbooks/` | shared — same directory |
-| Skills | `~/.claude/skills/` | `~/.codex/skills/` — same `SKILL.md` format |
-| Instructions | `CLAUDE.md` block | `AGENTS.md`, same markers |
-| Hooks | `settings.json` | `~/.codex/hooks.json` |
+| Playbooks | in the plugin, or `~/.claude/playbooks/` | `$PLAYBOOK_HOME/playbooks/` |
+| Skills | `groundskeeper:*`, or `~/.claude/skills/` | `~/.codex/skills/` — same `SKILL.md` format |
+| Roles | `agents/gk-*.md` | `~/.codex/agents/gk-*.toml` |
+| Always-on rules | `SessionStart` hook, or a `CLAUDE.md` block | `AGENTS.md` block |
+| Hooks | plugin `hooks.json`, or `settings.json` | `~/.codex/hooks.json` |
 
 Two things do **not** port, and the installer says so rather than papering over them:
 
-- **`verification-nudge.sh` is not installed.** Codex has no `Stop` event for it to fire on. A hook that can never fire is worse than an absent one, because you believe you're covered.
-- **Hooks are inert until Codex trusts them.** Your first session after installing reports "Hooks need review"; until you accept, every guard is registered and dead. `--verify` reports trust state as *unknown* rather than passing — it's not a fact any file-level check can see. Prove the gate by asking Codex to run `git push -f` and watching it get blocked.
+- **`verification-nudge.sh` is not installed.** It has not been ported and verified against Codex's `Stop` payload. A hook that can never fire is worse than an absent one, because you believe you are covered.
+- **Hooks are inert until Codex trusts them.** Your first session after installing reports "Hooks need review"; until you accept, every guard is registered and dead. `--verify` reports trust state as *unknown* rather than passing. Prove the gate by asking Codex to run `git push -f` and watching it get blocked.
 
-The guards read the payload shape rather than the tool name, so one script covers Claude Code's `Bash` and Codex's `shell` / `unified_exec`, argv form included.
+Codex has its own plugin format as of mid-2026. Groundskeeper does not ship one yet: it has not been tested, and this repo does not publish what it has not probed.
 
-Codex has no marketplace equivalent for the `superpowers` / `example-skills` plugins. `--with-plugin-skills` copies their skills out of your Claude Code install into `~/.codex/skills/` as a one-way copy — it won't track upstream.
+## What is in it
 
-## What it installs
+**Playbooks** (`claude-config/playbooks/`, 18 plus an index and a dependency manifest):
 
-**Playbooks** → `~/.claude/playbooks/` (17 field guides + 1 index + 1 prereq manifest):
-
-- `mental-models.md`, `models-and-harnesses.md`, `model-calibration.md`, `workspace.md`, `memory-and-skills.md` — how to work with a coding agent
-- `the-loop.md`, `plan-quality.md`, `verification.md`, `retros.md` — the core development cycle
-- `trust-boundaries.md`, `diagnosis.md`, `failure-modes.md`, `parallel-agents.md` — when things go wrong
+- `mental-models.md`, `models-and-harnesses.md`, `model-calibration.md`, `workspace.md`, `memory-and-skills.md` — how to work with a coding agent, and what to change when the model does
+- `the-loop.md`, `plan-quality.md`, `verification.md`, `retros.md` — the development cycle, weighted by risk
+- `trust-boundaries.md`, `diagnosis.md`, `failure-modes.md`, `parallel-agents.md` — authority, debugging, recovery, fan-out
 - `audits.md` — finding what nobody filed a bug about
 - `pipeline-foundation.md`, `ci-and-release.md`, `deploy-and-health.md`, `devops-gotchas.md` — making the pipeline boring
 
-**Skills** → `~/.claude/skills/`:
+**Skills** (`claude-config/skills/`). Each says when to load its playbook and what order to work in, and the playbook is the authority. Most skills restate nothing; a few (`trust-boundaries`, `verification-semantics`, `parallel-agents-topology`) keep a short checklist of their own, which is the one place the two can still drift.
 
-- `retrospective` — voice and narrative style for release retros
-- `retro-discipline` — when to write a retro, the five-part anatomy, arc-not-tag batching
-- `plan-quality-rubric` — quality gate for plans before execution (now with codebase-match and predicted-output checks)
-- `verification-semantics` — what to verify (tests ≠ feature, the revert question, wire vs fixture, environment that matters, health checks)
-- `parallel-agents-topology` — file-boundary ownership, merge points, wave pattern, two-stage review, report-only isolation
-- `failure-modes-diagnosis` — seven failure shapes and the rescue protocol
-- `diagnosis-lab` — build the diagnostic surface before the fix; read the trace before believing the issue
-- `systematic-audit` — the seam-diffing audit fleet; claims downstream of code; probe the gate
-- `trust-boundaries` — blast-radius matching, scoped authorization, secrets hygiene, investigate-don't-delete
-- `memory-hygiene` — four memory types, probe-attached beliefs, third-correction promotion
-- `groundskeeper-doctor` — probes the groundskeeper install itself (pointers resolve, plugins present, hooks fire)
-- `recite-and-grill` — the intent-transfer gate: agent recites its model (full at inception, delta at re-scopes), human corrects, agent grills back
-- `cycle-inception` — cycle-opening checklist at project/milestone altitude; includes the latch (no new cycle until the last retro exists)
+- `verification-semantics`, `systematic-audit`, `trust-boundaries`, `diagnosis-lab`, `failure-modes-diagnosis` — the evidence side
+- `two-model-loop`, `plan-quality-rubric`, `parallel-agents-topology` — routing and planning for consequential work
+- `recite-and-grill`, `cycle-inception`, `retro-discipline`, `retrospective`, `memory-hygiene` — opening and closing a cycle
 - `devops-pipeline-foundation`, `devops-ci-and-release`, `devops-deploy-and-health`, `devops-gotchas`
+- `groundskeeper-doctor` — probes the install itself
 
-**Hooks** → `~/.claude/hooks/`:
+**Role agents** (`claude-config/agents/`): `gk-planner` and `gk-reviewer` on the planner tier and read-only by construction; `gk-executor` on an executor tier. The `two-model-loop` skill works out which seat the main session is in and routes accordingly. Re-point a role by editing its `model` line — and when a vendor ships a new generation, re-check what each tier name *means* before bumping a number (`model-calibration.md`).
 
-- `trust-boundaries-guard.sh` (PreToolUse) — hard-blocks the worst of the Irreversible blast-radius row (bare `git push --force`, remote-branch deletion, `rm -rf` on `/`/`~`/`.git`) so those are "can't" at the harness layer, not "shouldn't" at the prompt layer. `--force-with-lease` and ordinary `rm -rf` targets pass through.
-- `secrets-guard.sh` (PreToolUse) — blocks commands containing literal credential tokens (GitHub/GitLab PATs, AWS key ids, Anthropic/OpenAI keys, Slack tokens, private-key material). Env-var indirection passes; that's the pattern it pushes toward. High precision over recall — a guard that cries wolf gets disabled.
-- `verification-nudge.sh` (Stop) — when a reply claims something works/passes/succeeded in a turn where *no tool ran at all*, nudges once: run the verifying command or restate the claim as unverified. Evidence before assertions, enforced for the loudest case only; it never fires twice in a row and never judges evidence quality.
-- `skill-usage-ledger.sh` (PreToolUse: Skill **and** UserPromptSubmit) — appends one JSONL line per skill firing to `~/.claude/skill-usage.jsonl` (name, timestamp, source, project, session — never args or content). Registered under two events because skills fire through two disjoint paths: model-initiated invocations go through the Skill tool, but user `/name` invocations are expanded directly by the harness and never touch it. Feeds the prune-what-never-fires pass at edition time; observation never blocks.
+**Hooks** (`claude-config/hooks/`):
 
-Hook scripts are manifest-tracked like any shipped file; each registration in `~/.claude/settings.json` is added once if absent and never rewritten — `settings.json` stays your file.
+- `trust-boundaries-guard.sh` (PreToolUse) — hard-blocks bare `git push --force`, remote-branch deletion, and `rm -rf` on `/`, `~`, or `.git`. `--force-with-lease` and ordinary targets pass.
+- `secrets-guard.sh` (PreToolUse) — blocks commands containing literal credential tokens. Env-var indirection passes; that is the pattern it pushes toward.
+- `verification-nudge.sh` (Stop) — when a reply claims something works in a turn where no tool ran at all, nudges once.
+- `role-routing-ledger.sh` / `role-routing-nudge.sh` — record edits (as a hash of the path) and reviews per session, and nudge once when a session has edited several distinct files with no independent review of any kind. `GK_REVIEW_MIN_FILES` sets "several" (default 4).
+- `skill-usage-ledger.sh` — one line per skill firing to `~/.claude/skill-usage.jsonl` (name, time, source, project; never arguments or content).
+- `session-context.sh` (SessionStart, plugin installs only) — delivers the always-on rules.
 
-**CLAUDE.md block** → appended to `~/.claude/CLAUDE.md` between marker lines. On `--update`, the block is refreshed if you haven't edited it; preserved if you have.
+**A workflow script** (`claude-config/workflows/audit-fleet.js`): the seam-diffing audit fleet as a saved workflow — four report-only auditors, then a challenge pass on each finding. It has been syntax-checked and has not yet been run end to end; its header says so.
 
-## Plugin dependencies
+**An eval suite** (`claude-config/evals/`): cases that run with the plugin and without it, to answer whether a skill changes anything. `claude plugin eval ./claude-config --no-publish`. See `claude-config/evals/README.md` for how to read the result and what the first run showed.
 
-Five playbooks (`the-loop`, `plan-quality`, `verification`, `retros`, `parallel-agents`) layer on top of the [`superpowers`](https://github.com/obra/superpowers) plugin — they carry the *why, when, and rubric* that sits on top of the tactical *how* the plugin's skills enforce. The installer installs it automatically from `obra/superpowers-marketplace` (and refreshes it on `--update`). If you skipped it with `--no-plugins` or the `claude` CLI wasn't available, those playbooks still read standalone, but the Prereq pointers will degrade to notes. See `~/.claude/playbooks/prereqs.md` after install.
+## Companion plugin
 
-The installer also brings in Anthropic's [`example-skills`](https://github.com/anthropics/skills) bundle (from the `anthropic-agent-skills` marketplace) as a recommended companion. Two of its skills serve playbook rules directly: `webapp-testing` (verify the running app, not just the tests — `verification.md`) and `skill-creator` (write a skill after the third correction — `memory-and-skills.md`); `mcp-builder` and `frontend-design` ride along usefully. Upstream ships the bundle as a single plugin, so the rest of its example skills (canvas design, Slack GIFs, etc.) come with it — disable any you don't want with `claude plugin` or `/plugin`.
+Four playbooks point at skills from [`superpowers`](https://github.com/obra/superpowers) for running a loop step at full weight. It is optional: without it those pointers degrade to notes.
 
-## Override config
+It is deliberately **not** auto-updated. That plugin injects instructions into every session, so a new upstream version is new third-party instruction with that authority. `claude-config/playbooks/prereqs.md` records the version these playbooks were last checked against (7.0.2), `install.sh` installs it if absent and reports when your version differs, and `--update-plugins` updates it when you decide to. Where it and these playbooks disagree about how much process a task needs, the playbooks' risk tiers apply, and your own instructions override both.
 
-The installer honors these env vars:
+Earlier editions also installed Anthropic's `example-skills` bundle. It is no longer installed; `prereqs.md` lists which harness built-ins replaced the two skills that mattered.
 
-- `GROUNDSKEEPER_REPO` — repo URL (default: upstream)
-- `GROUNDSKEEPER_BRANCH` — branch (default: `main`)
-- `CLAUDE_DIR` — install target (default: `$HOME/.claude`)
+## For the engineer
 
-To preview the install against a scratch directory:
+The agent-facing rules are short on purpose. Your half of the practice — brief like a colleague who just walked in, correct drift in message 2 and not message 50, never accept "tests pass" as prose, and check for your own antecedent before blaming the model — is in `mental-models.md`, `the-loop.md`, and the closing section of `failure-modes.md`, and at length in `docs/`.
+
+## Developing
 
 ```bash
-CLAUDE_DIR=/tmp/groundskeeper-preview ./install.sh --no-plugins
+claude plugin validate .                      # marketplace + plugin manifests
+claude --plugin-dir ./claude-config           # load the working copy for one session
+claude plugin eval ./claude-config --no-publish --runs 1
+CLAUDE_DIR=/tmp/gk-preview ./install.sh --no-plugins   # copy-install into a scratch dir (mkdir it first)
 ```
 
-Use `--no-plugins` when previewing: `CLAUDE_DIR` redirects only the file payload, while plugin installs go through the `claude` CLI and land in your real Claude Code config.
-
-## Refreshing or removing
-
-Three ways to refresh, from safest to most destructive:
-
-1. **`./install.sh --update`** — refresh files you haven't modified; preserve files you have. The normal update path. Requires the `.groundskeeper-manifest` file to know what "unmodified" means, which the installer writes on first install.
-2. **Delete then re-run** — `rm ~/.claude/playbooks/verification.md` then re-run `./install.sh`. Reinstalls just the file you removed. Useful for a targeted reset without `--force`.
-3. **`./install.sh --force`** — overwrite every shipped file. Destructive. Use when you want to reset to upstream and discard local edits.
-
-To uninstall, delete `~/.claude/playbooks/`, remove the installed skills from `~/.claude/skills/`, delete `~/.claude/hooks/trust-boundaries-guard.sh` and its `PreToolUse` entry in `~/.claude/settings.json`, delete the marker block in `~/.claude/CLAUDE.md`, and remove `~/.claude/.groundskeeper-manifest`. There is no automated uninstall by design — removal should be deliberate.
+Never test an installer against your live `~/.claude` or `~/.codex`. Both installers honor `GROUNDSKEEPER_REPO`, `GROUNDSKEEPER_BRANCH`, and their target-directory variable (`CLAUDE_DIR`, `CODEX_DIR`).
 
 ## Repo layout
 
 ```
 groundskeeper/
-├── install.sh                           # homebrew-style installer
-├── claude-config/                       # install payload (everything here ships)
-│   ├── CLAUDE.md.fragment                    # appended to ~/.claude/CLAUDE.md
-│   ├── playbooks/                            # rule-first extracts (installed)
-│   │   ├── INDEX.md                          # task-to-playbook map
-│   │   ├── prereqs.md                        # plugin/skill dependency manifest
-│   │   └── *.md                              # 18 playbooks
-│   ├── skills/                               # thin skill wrappers (installed)
-│   │   └── */SKILL.md
-│   └── hooks/                                # harness-enforced non-negotiables (installed)
-│       └── *.sh                              # trust-boundaries-guard, secrets-guard, verification-nudge
-├── docs/                                # human-readable narrative docs
-│   ├── engineer-agent-playbook-v2.md         # the full narrative playbook (second edition)
-│   ├── engineer-agent-playbook-portable.md   # first edition (superseded, kept for reference)
-│   └── DEVOPS-PLAYBOOK-portable.md           # the full DevOps playbook
-└── retros/                              # release retrospectives
+├── .claude-plugin/marketplace.json      # this repo as a one-plugin marketplace
+├── claude-config/                       # the plugin, and the installers' payload
+│   ├── .claude-plugin/plugin.json
+│   ├── CLAUDE.md.fragment               # the always-on rules
+│   ├── playbooks/                       # the rules
+│   ├── skills/*/SKILL.md                # when to load which playbook, and run sheets
+│   ├── agents/gk-*.md                   # Claude Code roles
+│   ├── agents/codex/gk-*.toml           # Codex roles
+│   ├── hooks/                           # hook scripts + hooks.json
+│   ├── workflows/audit-fleet.js
+│   └── evals/                           # with/without cases
+├── install.sh                           # copy-install for Claude Code (fallback)
+├── install-codex.sh                     # copy-install for Codex
+├── docs/                                # narrative editions (history) and design docs
+└── retros/                              # one per cycle
 ```
 
 ## License
 
-See individual files. The playbook content is Seth's field notes; the installer is offered as-is for anyone who finds it useful.
+See individual files. The playbook content is Seth's field notes; the installers are offered as-is for anyone who finds them useful.

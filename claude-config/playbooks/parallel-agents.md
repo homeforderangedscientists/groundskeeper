@@ -1,6 +1,6 @@
 # Parallel Agents & Worktrees
 
-**Prereq skills:** `superpowers:dispatching-parallel-agents`, `superpowers:using-git-worktrees`, `superpowers:subagent-driven-development` cover dispatch mechanics and worktree usage. This playbook adds the *topology*: file-boundary ownership, interface-first design, merge-point discipline, and the wave pattern. See `prereqs.md`.
+**Companion skills:** `superpowers:dispatching-parallel-agents`, `superpowers:using-git-worktrees`, `superpowers:subagent-driven-development` cover dispatch mechanics and worktree usage, and the harness ships its own primitives (per-agent worktree isolation, background agents, saved workflow scripts). This playbook adds the *topology*: file-boundary ownership, interface-first design, merge-point discipline, and the wave pattern. See `prereqs.md`.
 
 > Dispatching multiple agents is a force multiplier — and a coordination minefield. The rules that hold across projects are about *architecture*, not discipline. You can't out-discipline a bad topology.
 
@@ -20,15 +20,20 @@
 
 ### Review delegated work in two stages, with reviewers who don't trust the implementer
 **Why:** One review pass holding both "does this do what the spec asked?" and "is this good code?" lets the first question eat the second — and a reviewer who starts from the implementer's summary inherits the implementer's blind spots. Case-study standing practice: spec-compliance reviewer, then code-quality reviewer, *"neither trusting the implementer's report."* Three passes caught three *different* failure modes.
-**How to apply:** After a subagent or wave reports done, dispatch two reviewers in sequence, neither fed the implementer's self-assessment. **Spec-compliance:** reads spec + diff; is every requirement delivered, and does the verification witness it? (This is where "would these tests pass if reverted?" gets asked — see `verification.md`.) **Code-quality:** reads the diff cold; what is wrong now or will be wrong someday? (This pass catches the reference-identity assertions, the leaky `try/finally`, the regex faithfully ported from a config that never worked.) The human integrates the three reports.
+**How to apply:** This rule is for *delegated* work — a subagent or a wave you did not write yourself. For work the main session wrote, one independent review is the floor (`two-model-loop` skill). After a subagent or wave reports done, run two reviews in sequence, neither fed the implementer's self-assessment. **Spec-compliance:** reads spec + diff; is every requirement delivered, and does the verification witness it? (This is where "would these tests pass if reverted?" gets asked — see `verification.md`.) This stage needs the plan, so it is `gk-reviewer`'s job. **Code-quality:** reads the diff cold; what is wrong now or will be wrong someday? (This pass catches the reference-identity assertions, the leaky `try/finally`, the regex faithfully ported from a config that never worked.) The harness's built-in diff review (`/code-review`, and `/security-review` for the security surface) *is* this stage — use it rather than building a second one. The human integrates the reports. *Clause:* **choose, don't stack.** One reviewer per question. A third pass that shares model, context, and brief with an earlier one adds cost and no independence (`models-and-harnesses.md`).
 
 ### Isolate even the "read-only" agents
 **Why:** An agent dispatched to *report* still runs tools, and tools touch state — package managers rewrite manifests, test runners write caches. Case study: a four-agent report-only audit fleet left a phantom `package.json` version downgrade in the shared working tree, discovered days later. "Report-only" describes the assignment, not the side effects.
 **How to apply:** Give fan-out agents — auditors and surveyors included — a disposable checkout or worktree, or at minimum a `git status` check before and after the fleet runs. A modified tree after a "read-only" pass is unexplained state: investigate or revert before it rides along in someone's commit.
 
-### Worktrees are workspaces, not stashes — and they are not a coordination strategy
-**Why:** Worktrees rot when they outlive their task. Worse, they look like they isolate parallel agents but the git state underneath them is *shared* — they isolate the filesystem, not branches, refs, HEAD, or merge state. Five agents in five worktrees on five feature branches are all operating against the same underlying git database, and without an explicit coordination layer they will step on each other's branches, cross-contaminate commits, and produce orphaned refs.
-**How to apply:** Every worktree should have a definite end (merged, deleted, or explicitly reopened) within days. If you can't name what it's for, close it. **For parallel-agent work specifically:** use file-boundary parallelism inside a single worktree, with a team or dispatch layer that assigns non-overlapping files to each agent. Don't reach for worktree-per-agent as the isolation mechanism.
+### Worktrees are workspaces, not stashes — and isolation is not coordination
+**Why:** Worktrees rot when they outlive their task. And they isolate the filesystem, not the repository: branches, refs, and merge state underneath are shared, as is everything outside git — host ports, a compose project name, a shared cache. Hand-rolled worktree-per-agent fleets on five feature branches stepped on each other's branches and cross-contaminated commits (the case study's v6→v7 pivot). What has changed since is that harnesses now create and clean up a worktree per agent themselves, each on its own branch, which removes the branch-juggling that caused most of that damage. What has not changed is that a worktree gives each agent a private copy of the files and does nothing about who integrates what.
+**How to apply:** Every worktree should have a definite end (merged, deleted, or explicitly reopened) within days. If you can't name what it's for, close it. Then pick the isolation by how coupled the work is:
+
+- **Independent tasks** (separate features, report-only fleets, each mergeable alone) → harness-managed worktree per agent, one branch each, a pull request as the merge point. The file map still applies; the worktree only makes a violation a merge conflict instead of a corrupted tree.
+- **A tightly coupled wave** (N implementations of one interface, landing together, sharing merge-point files) → file-boundary parallelism inside a single worktree, with a dispatch layer that assigns non-overlapping files. One tree, one integration pass.
+
+Before any worktree fleet starts a service: compose derives its project name from the directory, so two checkouts fight over ports or silently start a second stack (`devops-gotchas.md` #27). Give each worktree an explicit `--project-name` and its own port block first.
 
 ### Subagents protect your context window; they don't hide work from you
 **Why:** The point of a subagent is to do a large-process task and return a small output — a decision, a summary, a short report. A subagent that writes 5,000 lines you don't read is a liability: you've outsourced the work and the accountability at the same time.
@@ -54,12 +59,17 @@ Before dispatching more than one agent:
 4. **Wave order set.** Trivial → moderate → complex, explicitly.
 5. **Re-entry plan.** If an agent reports back with "I couldn't do X," who picks that up? (Usually: back to the human, not redispatched.)
 6. **Gate list.** Which automated gates are running on the merged result? If the answer is "none," reduce fan-out until the human can read everything.
+7. **Review stages.** Who runs spec-compliance, who runs code-quality, and confirm neither reads the implementer's summary first.
+8. **Merge-pass close-out.** Read the final diff against the commit message; the controller owns the history's truthfulness (bisect depends on it).
+
+*When the same fan-out recurs* (the audit fleet, a per-adapter wave), write it down as a saved workflow script rather than re-deriving the dispatch each time: the script fixes the agent count, the brief each one gets, and the verification stage, so the topology stops depending on anyone remembering it. `workflows/audit-fleet.js` in this install is the worked example.
 
 ## Pins
 
 - *Group by file overlap, not by issue priority.*
 - *Parallel work is a two-phase plan. Phase 1 is the fan-out; phase 2 is the merge-point pass.*
-- *Isolate context with worktrees; isolate work with file boundaries.*
+- *A worktree isolates files. Only the file map and the merge point coordinate work.*
+- *One reviewer per question. Stacked same-model reviews are one review, twice.*
 - *Dispatch to compress process, not to avoid reading the result.*
 - *The interface you design before the parallel work begins is the coordination protocol the parallel work runs on.*
 - *Nobody grades their own homework: spec reviewer checks the claim, quality reviewer checks the future.*

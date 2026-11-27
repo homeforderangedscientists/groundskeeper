@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 #
 # Groundskeeper: install / update the engineer + agent playbook system
-# in ~/.claude/.
+# in ~/.claude/ by copying files.
+#
+# For Claude Code, the plugin is the preferred way to install:
+#     claude plugin marketplace add homeforderangedscientists/groundskeeper
+#     claude plugin install groundskeeper@groundskeeper
+# It gives namespacing, versioned updates, a real uninstall, and hook
+# registration that never touches your settings.json. This script remains
+# for machines where plugins are unavailable or unwanted. Do not run both:
+# the same skills would load twice. To move from this script to the plugin,
+# run `./install.sh --uninstall` first.
 #
 # Invocation:
 #   Fresh install (additive, never overwrites):
@@ -27,18 +36,28 @@
 #                       report. New shipped files are installed fresh.
 #   --force           — Overwrite every shipped file regardless of local
 #                       modifications. Destructive. Use with deliberation.
+#   --uninstall       — Remove what this script installed: every manifest-
+#                       tracked file you have not modified, the hook
+#                       registrations in settings.json (after backing it
+#                       up), and the CLAUDE.md block. Files you edited are
+#                       kept and listed; add --force to remove those too.
+#                       Ledgers (*.jsonl) are your data and are never
+#                       removed. Plugins are not touched.
 #
 # Flags:
-#   --no-plugins      — Skip marketplace plugin dependencies. The playbooks
-#                       that layer on those plugins still read standalone,
-#                       but their skill pointers degrade to notes.
+#   --no-plugins      — Skip the companion plugin entirely.
+#   --update-plugins  — Also update the companion plugin to its latest
+#                       upstream version. Off by default: see below.
 #
-# Plugin dependencies:
-#   A complete environment includes the marketplace plugins the playbooks
-#   layer on (currently: superpowers, example-skills). The installer
-#   installs them via the `claude` CLI; in --update/--force mode it
-#   refreshes them. If the CLI isn't on PATH, it prints the manual
-#   commands and continues.
+# Companion plugin:
+#   Four playbooks point at skills from the `superpowers` plugin for running
+#   a loop step at full weight. The installer installs it if absent. It does
+#   NOT update it unless asked: that plugin injects instructions into every
+#   session, so a new upstream version is new third-party instructions with
+#   that authority, and it should arrive because you chose it, not because
+#   you refreshed some playbooks. PLUGIN_DEPS below records the version
+#   these playbooks were last checked against; the installer reports when
+#   yours differs.
 #
 # Hooks:
 #   Hook scripts install to ~/.claude/hooks/ (manifest-tracked). Their
@@ -56,19 +75,25 @@ set -euo pipefail
 
 MODE="install"
 INSTALL_PLUGINS=1
+UPDATE_PLUGINS=0
+FORCE=0
+UNINSTALL=0
 for arg in "$@"; do
   case "$arg" in
     --update) MODE="update" ;;
-    --force)  MODE="force" ;;
+    --force)  MODE="force"; FORCE=1 ;;
+    --uninstall) UNINSTALL=1 ;;
     --no-plugins) INSTALL_PLUGINS=0 ;;
+    --update-plugins) UPDATE_PLUGINS=1 ;;
     --help|-h)
-      sed -n '2,53p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//'
+      awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]:-$0}" 2>/dev/null
       exit 0
       ;;
     -*) echo "unknown flag: $arg (use --help)" >&2; exit 2 ;;
     *)  echo "unexpected argument: $arg (use --help)" >&2; exit 2 ;;
   esac
 done
+[[ "$UNINSTALL" == "1" ]] && MODE="uninstall"
 
 # --- config -----------------------------------------------------------------
 
@@ -81,17 +106,21 @@ START_MARKER="# <<< groundskeeper engineer+agent playbook >>>"
 END_MARKER="# <<< end groundskeeper >>>"
 MANIFEST="$CLAUDE_DIR/.groundskeeper-manifest"
 
-# Marketplace plugins that complete the environment (see playbooks/prereqs.md).
-# Format: "<plugin>|<marketplace-name>|<marketplace-source>"
+# Companion plugin (see playbooks/prereqs.md).
+# Format: "<plugin>|<marketplace-name>|<marketplace-source>|<tested-version>"
 #
-#   superpowers    — required: five playbooks layer on its skills
-#   example-skills — recommended: carries webapp-testing (verify the running
-#                    app, not just tests), skill-creator (write a skill after
-#                    the third correction), mcp-builder, frontend-design;
-#                    upstream ships these only as one bundle
+#   superpowers — four playbooks point at its skills for full-weight steps.
+#
+# The fourth field is the version these playbooks were last checked against.
+# It is a record, not an enforced pin: the installer warns when the installed
+# version differs so that a silent upstream change becomes a visible one.
+#
+# example-skills used to be installed here by default. It is a bundle of
+# about a dozen mostly unrelated skills, each costing description tokens in
+# every session, and the two that served a playbook rule are now covered by
+# harness built-ins. Install it yourself if you want it.
 PLUGIN_DEPS=(
-  "superpowers|superpowers-marketplace|obra/superpowers-marketplace"
-  "example-skills|anthropic-agent-skills|anthropics/skills"
+  "superpowers|superpowers-marketplace|obra/superpowers-marketplace|7.0.2"
 )
 
 # --- presentation -----------------------------------------------------------
@@ -221,11 +250,152 @@ install_file_once() {
 # --- prereq checks ----------------------------------------------------------
 
 step "Checking prerequisites"
-command -v git >/dev/null 2>&1 || fail "git is required but not installed"
-command -v curl >/dev/null 2>&1 || fail "curl is required but not installed"
 command -v shasum >/dev/null 2>&1 || fail "shasum is required but not installed"
 [[ -d "$CLAUDE_DIR" ]] || fail "Claude Code config dir not found at $CLAUDE_DIR — is Claude Code installed?"
-ok "git, curl, shasum, and $CLAUDE_DIR present"
+if [[ "$MODE" != "uninstall" ]]; then
+  command -v git >/dev/null 2>&1 || fail "git is required but not installed"
+  command -v curl >/dev/null 2>&1 || fail "curl is required but not installed"
+fi
+ok "prerequisites and $CLAUDE_DIR present"
+
+# --- uninstall --------------------------------------------------------------
+#
+# Removes only what the manifest says this script put there, and only when the
+# file on disk still matches what was installed. A file you edited is yours:
+# it is kept and named, unless --force. Nothing here needs the source repo.
+
+if [[ "$MODE" == "uninstall" ]]; then
+  [[ -f "$MANIFEST" ]] || fail "no manifest at $MANIFEST — nothing this script can prove it installed. Remove files by hand (see README)."
+  step "Uninstalling groundskeeper from $CLAUDE_DIR"
+  removed=0; kept_modified=0; gone=0
+  kept_list=()
+  touched_dirs=()
+  while read -r sha key; do
+    [[ -n "$key" ]] || continue
+    [[ "$key" == "CLAUDE.md.block" ]] && continue
+    dest="$CLAUDE_DIR/$key"
+    if [[ ! -e "$dest" ]]; then
+      gone=$((gone + 1)); continue
+    fi
+    if [[ "$(sha_file "$dest")" == "$sha" || "$FORCE" == "1" ]]; then
+      rm -f "$dest"
+      removed=$((removed + 1))
+      touched_dirs+=("$(dirname "$dest")")
+    else
+      kept_list+=("$key")
+      kept_modified=$((kept_modified + 1))
+    fi
+  done < "$MANIFEST"
+  # Remove a directory only if a file of ours was just removed from it and it
+  # is now empty, walking upward but never as far as $CLAUDE_DIR itself. An
+  # empty directory we never put anything in is the user's, and stays — and
+  # so do the top-level skills/ and agents/ directories, which Claude Code
+  # and the user own.
+  for d in ${touched_dirs[@]+"${touched_dirs[@]}"}; do
+    while [[ "$d" != "$CLAUDE_DIR" && "$d" == "$CLAUDE_DIR"/* ]]; do
+      case "$d" in "$CLAUDE_DIR/skills"|"$CLAUDE_DIR/agents") break ;; esac
+      rmdir "$d" 2>/dev/null || break
+      d="$(dirname "$d")"
+    done
+  done
+  ok "$removed file(s) removed; $gone already gone"
+  if [[ "$kept_modified" -gt 0 ]]; then
+    warn "$kept_modified locally modified file(s) kept (re-run with --uninstall --force to remove):"
+    for k in "${kept_list[@]}"; do info "$k"; done
+  fi
+
+  # Hook registrations. settings.json is the user's file. Remove only entries
+  # whose command is exactly one of the scripts this installer registers, at
+  # this install's path — a hook of the user's own that happens to live in
+  # the same hooks/ directory is not ours and is left alone.
+  GK_HOOK_SCRIPTS="trust-boundaries-guard.sh secrets-guard.sh verification-nudge.sh skill-usage-ledger.sh role-routing-ledger.sh role-routing-nudge.sh"
+  settings_json="$CLAUDE_DIR/settings.json"
+  if [[ -f "$settings_json" ]] && command -v python3 >/dev/null 2>&1; then
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    bak="$settings_json.groundskeeper-bak-$stamp"
+    if out=$(python3 - "$settings_json" "$CLAUDE_DIR/hooks" "$bak" $GK_HOOK_SCRIPTS <<'PYEOF'
+import json, os, shutil, sys
+path, hooks_dir, bak = sys.argv[1], sys.argv[2], sys.argv[3]
+ours = {os.path.join(hooks_dir, s) for s in sys.argv[4:]}
+with open(path) as f:
+    settings = json.load(f)          # invalid JSON raises: caller reports it
+removed = 0
+hooks = settings.get("hooks", {})
+for event in list(hooks):
+    groups = []
+    for g in hooks[event]:
+        inner = [h for h in g.get("hooks", []) if h.get("command", "").strip().strip('"') not in ours]
+        removed += len(g.get("hooks", [])) - len(inner)
+        if inner:
+            g = dict(g); g["hooks"] = inner; groups.append(g)
+        elif not g.get("hooks"):
+            groups.append(g)             # an entry that was already empty is not ours to drop
+    if groups:
+        hooks[event] = groups
+    else:
+        del hooks[event]
+if removed:
+    # A fresh, timestamped copy of the file exactly as it is now, taken only
+    # when something is about to change. Never reuses an older backup.
+    shutil.copy2(path, bak)
+    with open(path, "w") as f:
+        json.dump(settings, f, indent=2)
+        f.write("\n")
+print(removed)
+PYEOF
+    ); then
+      if [[ "$out" == "0" ]]; then
+        info "no groundskeeper hook registrations found in settings.json"
+      else
+        ok "$out hook registration(s) removed from settings.json (backup: $(basename "$bak"))"
+      fi
+    else
+      warn "settings.json could not be parsed — ${RED}hook registrations were NOT removed${RESET}"
+      info "the hook scripts are gone, so remove these entries from $settings_json by hand:"
+      for s in $GK_HOOK_SCRIPTS; do info "  $CLAUDE_DIR/hooks/$s"; done
+    fi
+  elif [[ -f "$settings_json" ]]; then
+    warn "python3 not found — hook registrations left in settings.json; remove them by hand"
+  fi
+
+  # CLAUDE.md block: removed if unmodified since install, or with --force.
+  claude_md="$CLAUDE_DIR/CLAUDE.md"
+  block_kept=0
+  if [[ -f "$claude_md" ]] && grep -qF "$START_MARKER" "$claude_md"; then
+    cur=$(awk -v s="$START_MARKER" -v e="$END_MARKER" '$0==s{b=1;next} $0==e{b=0;next} b{print}' "$claude_md" | sha_stdin)
+    rec=$(manifest_get "CLAUDE.md.block" || true)
+    if ! grep -qxF "$END_MARKER" "$claude_md"; then
+      # Without the end marker there is no way to know where the block stops;
+      # removing "from the start marker on" would delete whatever the user
+      # wrote after it. Refuse, even with --force.
+      warn "CLAUDE.md has the start marker but no end marker — block left in place; remove it by hand"
+      block_kept=1
+    elif [[ "$cur" == "$rec" || "$FORCE" == "1" ]]; then
+      tmp=$(mktemp)
+      awk -v s="$START_MARKER" -v e="$END_MARKER" '$0==s{b=1;next} $0==e{b=0;next} !b{print}' "$claude_md" > "$tmp"
+      cp "$claude_md" "$claude_md.groundskeeper-bak-$(date +%Y%m%d-%H%M%S)"
+      # Write through the existing path rather than mv over it, so a
+      # symlinked CLAUDE.md stays a symlink and keeps its permissions.
+      cat "$tmp" > "$claude_md"; rm -f "$tmp"
+      ok "CLAUDE.md block removed (a backup of the file as it was is beside it)"
+    else
+      warn "CLAUDE.md block was edited since install — kept (use --uninstall --force to remove)"
+      block_kept=1
+    fi
+  fi
+
+  if [[ "$kept_modified" == "0" && "$block_kept" == "0" ]]; then
+    rm -f "$MANIFEST"
+    ok "manifest removed"
+  else
+    info "manifest kept, because some installed items remain"
+  fi
+  echo
+  echo "Left in place on purpose: $CLAUDE_DIR/skill-usage.jsonl and role-routing.jsonl (your data),"
+  echo "and any marketplace plugins (remove with: claude plugin uninstall <name>)."
+  echo "Restart Claude Code to pick up the change."
+  exit 0
+fi
 
 # --- source (local checkout or fetch) ---------------------------------------
 
@@ -256,6 +426,36 @@ fi
 # Sanity-check the source layout
 [[ -d "$SRC_DIR/claude-config/playbooks" ]] || fail "source missing claude-config/playbooks/"
 [[ -d "$SRC_DIR/claude-config/skills" ]] || fail "source missing claude-config/skills/"
+[[ -d "$SRC_DIR/claude-config/agents" ]] || fail "source missing claude-config/agents/"
+
+# --- stage (with path rewrite) -----------------------------------------------
+#
+# The shipped files refer to their own location as ${CLAUDE_PLUGIN_ROOT}, which
+# Claude Code substitutes when they load from a plugin. A copy-install has no
+# such substitution, so the pointer is rewritten to the real install path
+# here. Everything installs from this staging copy, so the rewritten text is
+# what gets SHA'd into the manifest; rewriting after install would make every
+# file look locally modified on the next --update.
+
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+cp -R "$SRC_DIR/claude-config/." "$STAGE/"
+if [[ "$CLAUDE_DIR" == "$HOME/.claude" ]]; then
+  POINTER="~/.claude"
+else
+  POINTER="$CLAUDE_DIR"
+fi
+while IFS= read -r -d '' f; do
+  if grep -qF '${CLAUDE_PLUGIN_ROOT}' "$f" 2>/dev/null; then
+    tmp="$f.gk-tmp"
+    # '|' cannot appear in a sane install path; fail loudly if it does.
+    [[ "$POINTER" != *"|"* ]] || fail "install path contains '|': $POINTER"
+    sed 's|\${CLAUDE_PLUGIN_ROOT}|'"$POINTER"'|g' "$f" > "$tmp" && mv "$tmp" "$f"
+  fi
+done < <(find "$STAGE" -type f \( -name '*.md' -o -name '*.fragment' -o -name '*.js' \) -print0)
+if grep -rqF '${CLAUDE_PLUGIN_ROOT}' "$STAGE/playbooks" "$STAGE/skills" "$STAGE/CLAUDE.md.fragment" 2>/dev/null; then
+  fail "path rewrite left an unresolved \${CLAUDE_PLUGIN_ROOT} in the staged files"
+fi
 
 # --- announce mode ----------------------------------------------------------
 
@@ -269,7 +469,7 @@ esac
 
 step "Installing playbooks to $CLAUDE_DIR/playbooks/"
 mkdir -p "$CLAUDE_DIR/playbooks"
-for src in "$SRC_DIR/claude-config/playbooks"/*.md; do
+for src in "$STAGE/playbooks"/*.md; do
   name="$(basename "$src")"
   install_file "$src" "$CLAUDE_DIR/playbooks/$name" "playbooks/$name"
 done
@@ -280,19 +480,31 @@ step "Installing skills to $CLAUDE_DIR/skills/"
 mkdir -p "$CLAUDE_DIR/skills"
 # Walk every file under each skill dir (SKILL.md + examples/*.md + anything else)
 while IFS= read -r -d '' src; do
-  rel="${src#"$SRC_DIR/claude-config/skills/"}"
+  rel="${src#"$STAGE/skills/"}"
   install_file "$src" "$CLAUDE_DIR/skills/$rel" "skills/$rel"
-done < <(find "$SRC_DIR/claude-config/skills" -type f -print0)
+done < <(find "$STAGE/skills" -type f -print0)
+
+# --- install workflow scripts -------------------------------------------------
+
+if [[ -d "$STAGE/workflows" ]]; then
+  step "Installing workflow scripts to $CLAUDE_DIR/workflows/"
+  mkdir -p "$CLAUDE_DIR/workflows"
+  for src in "$STAGE/workflows"/*.js; do
+    [[ -e "$src" ]] || continue
+    name="$(basename "$src")"
+    install_file "$src" "$CLAUDE_DIR/workflows/$name" "workflows/$name"
+  done
+fi
 
 # --- install agent role files -----------------------------------------------
 #
 # install_file_once: these carry the user's model bindings. Re-pointing a role
 # at a new model is a one-line edit here, and --update must not undo it.
 
-if [[ -d "$SRC_DIR/claude-config/agents/claude" ]]; then
+if [[ -d "$STAGE/agents" ]]; then
   step "Installing agent role files to $CLAUDE_DIR/agents/"
   mkdir -p "$CLAUDE_DIR/agents"
-  for src in "$SRC_DIR/claude-config/agents/claude"/*.md; do
+  for src in "$STAGE/agents"/*.md; do
     [[ -e "$src" ]] || continue
     name="$(basename "$src")"
     install_file_once "$src" "$CLAUDE_DIR/agents/$name" "agents/$name"
@@ -306,12 +518,17 @@ fi
 # settings.json if the hook is already registered, and never in --force mode
 # either (settings.json is the user's file, not a shipped file).
 
-if [[ -d "$SRC_DIR/claude-config/hooks" ]]; then
+if [[ -d "$STAGE/hooks" ]]; then
   step "Installing hooks to $CLAUDE_DIR/hooks/"
   mkdir -p "$CLAUDE_DIR/hooks"
-  for src in "$SRC_DIR/claude-config/hooks"/*; do
+  # Scripts only. hooks.json is the plugin's registration file, and
+  # session-context.sh delivers the always-on rules for plugin installs —
+  # here those rules go into CLAUDE.md instead, and delivering them twice
+  # would be noise.
+  for src in "$STAGE/hooks"/*.sh; do
     [[ -f "$src" ]] || continue
     name="$(basename "$src")"
+    [[ "$name" == "session-context.sh" ]] && continue
     install_file "$src" "$CLAUDE_DIR/hooks/$name" "hooks/$name"
     chmod +x "$CLAUDE_DIR/hooks/$name"
   done
@@ -388,7 +605,7 @@ fi
 
 step "Updating $CLAUDE_DIR/CLAUDE.md"
 claude_md="$CLAUDE_DIR/CLAUDE.md"
-fragment="$SRC_DIR/claude-config/CLAUDE.md.fragment"
+fragment="$STAGE/CLAUDE.md.fragment"
 [[ -f "$fragment" ]] || fail "fragment missing at $fragment"
 
 fragment_sha=$(sha_file "$fragment")
@@ -456,7 +673,7 @@ else
       $0 == e { print; in_block = 0; next }
       !in_block { print }
     ' "$claude_md" > "$tmp"
-    mv "$tmp" "$claude_md"
+    cat "$tmp" > "$claude_md"; rm -f "$tmp"
     manifest_set "CLAUDE.md.block" "$fragment_sha"
     if [[ "$MODE" == "force" ]]; then
       warn "CLAUDE.md block (overwritten — --force)"
@@ -480,6 +697,27 @@ plugin_installed() {
   claude plugin list 2>/dev/null | grep -qi "$1"
 }
 
+# Installed version of a plugin, as `claude plugin list` prints it, or "".
+plugin_version() {
+  claude plugin list 2>/dev/null \
+    | awk -v p="$1@" 'index($0, p) { f = 1; next } f && /Version:/ { print $2; exit }'
+}
+
+# Compare the installed version to the one these playbooks were checked
+# against, and say so when they differ. A record, not a gate.
+report_tested_version() {
+  local plugin="$1" tested="$2" have
+  [[ -n "$tested" ]] || return 0
+  have=$(plugin_version "$plugin")
+  if [[ -z "$have" ]]; then
+    info "plugin $plugin: installed version unknown (tested against $tested)"
+  elif [[ "$have" != "$tested" ]]; then
+    warn "plugin $plugin is $have; these playbooks were last checked against $tested — read its release notes before trusting the pairing"
+  else
+    info "plugin $plugin $have matches the tested version"
+  fi
+}
+
 marketplace_configured() {
   claude plugin marketplace list 2>/dev/null | grep -qi "$1"
 }
@@ -500,21 +738,22 @@ elif ! command -v claude >/dev/null 2>&1; then
 else
   step "Installing plugin dependencies"
   for dep in "${PLUGIN_DEPS[@]}"; do
-    IFS='|' read -r plugin mkt_name mkt_src <<< "$dep"
+    IFS='|' read -r plugin mkt_name mkt_src tested <<< "$dep"
 
     if plugin_installed "$plugin"; then
-      if [[ "$MODE" == "update" || "$MODE" == "force" ]]; then
+      if [[ "$UPDATE_PLUGINS" == "1" ]]; then
         if claude plugin update "$plugin@$mkt_name" >/dev/null 2>&1; then
-          ok "plugin $plugin (updated)"
+          ok "plugin $plugin (updated — --update-plugins)"
           updated=$((updated + 1))
         else
           warn "plugin $plugin (installed, but update failed — try: claude plugin update $plugin@$mkt_name)"
           uptodate=$((uptodate + 1))
         fi
       else
-        info "plugin $plugin (already installed)"
+        info "plugin $plugin (already installed; not updated — pass --update-plugins to update it)"
         uptodate=$((uptodate + 1))
       fi
+      report_tested_version "$plugin" "$tested"
       continue
     fi
 
@@ -531,6 +770,7 @@ else
     if claude plugin install "$plugin@$mkt_name" >/dev/null 2>&1 && plugin_installed "$plugin"; then
       ok "plugin $plugin (installed)"
       added=$((added + 1))
+      report_tested_version "$plugin" "$tested"
     else
       warn "plugin $plugin — install failed"
       missing_plugins+=("$dep")
@@ -563,10 +803,10 @@ echo "Next steps:"
 echo "  - Restart Claude Code to pick up changes."
 echo "  - Read $CLAUDE_DIR/playbooks/INDEX.md for the task-to-playbook map."
 if [[ ${#missing_plugins[@]} -gt 0 ]]; then
-  echo "  - ${YELLOW}${BOLD}Missing plugin dependencies${RESET} — five playbooks depend on them"
+  echo "  - ${YELLOW}${BOLD}Companion plugin not installed${RESET} — four playbooks point at its skills"
   echo "    (see $CLAUDE_DIR/playbooks/prereqs.md). Install manually:"
   for dep in "${missing_plugins[@]}"; do
-    IFS='|' read -r plugin mkt_name mkt_src <<< "$dep"
+    IFS='|' read -r plugin mkt_name mkt_src _ <<< "$dep"
     echo "      claude plugin marketplace add $mkt_src"
     echo "      claude plugin install $plugin@$mkt_name"
   done

@@ -7,7 +7,7 @@ argument-hint: "[audit type: security | docs-truth | visual | dependency | all]"
 
 # Systematic Audit
 
-Load `~/.claude/playbooks/audits.md` for the full playbook.
+Load `${CLAUDE_PLUGIN_ROOT}/playbooks/audits.md` for the full playbook.
 
 A reviewer checks that a change is correct. An auditor asks what's wrong with what's already shipped — including what's already *written*. Whole defect categories generate no bug reports; they're found only by deciding to look.
 
@@ -28,6 +28,10 @@ Dispatch a small parallel fleet of **report-only** agents, each in an **isolated
 4. **DevOps** — CI gates still gating, deploy manifest current, health endpoints honest, monitoring actually observed (fire a test error through it).
 
 Each agent reports ~1–2k words; synthesize to one screen; file *everything* as tickets; fix in a themed cycle. Case-study numbers: four agents, ten minutes, eighteen issues. *"The rot itemizes faster than it accumulates if you measure it at all."*
+
+This fleet is shipped as a saved workflow script: `${CLAUDE_PLUGIN_ROOT}/workflows/audit-fleet.js` runs the four auditors and then an adversarial verification pass on every finding. Running a workflow spawns several agents, so do it when the engineer has asked for an audit or for a workflow, not on your own initiative.
+
+**Put it on a real schedule.** "A few weeks have passed" is a trigger nobody is watching. Offer to schedule the audit (`/schedule` for a monthly cloud task, or a CI cron) so it runs whether or not anyone remembers. A scheduled audit runs unattended over the whole repo: give it read-only credentials and have it file findings, never fix them.
 
 ## Claims must be downstream of code
 

@@ -1,6 +1,6 @@
 ---
 name: groundskeeper-doctor
-description: Probe the groundskeeper install itself — playbooks present, skill-to-playbook pointers resolving, plugin dependencies actually installed, CLAUDE.md block current, hooks registered. Use after an install or update, when a skill points at a missing playbook, when behavior suggests a stale config, or on the audit calendar. Run the probes; report evidence, not beliefs.
+description: Probe the groundskeeper install itself — which install form is live, playbook pointers resolving, hooks registered and actually blocking, role models current and on the intended tier, companion plugin version, whether the skills have ever been measured. Use after an install or update, after a model generation changes, when behavior suggests stale config, or on the audit calendar.
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash
 ---
@@ -9,38 +9,74 @@ allowed-tools: Read, Grep, Glob, Bash
 
 Probe the install; don't trust it. A playbook system that preaches "a belief you've never probed is a hypothesis" gets audited by its own rule. Run every probe below, paste the output, and report PASS/FAIL per check — a claim without the command output is a finding, not a pass.
 
+## Step 0 — which install is this?
+
+Groundskeeper installs three ways, and the probes need to know which one they are looking at. This skill was loaded from an install whose root is:
+
+```bash
+GK_HOME="${CLAUDE_PLUGIN_ROOT}"
+GK_PLAYBOOKS="${CLAUDE_PLUGIN_ROOT}/playbooks/"
+GK_HOME="${GK_HOME/#\~/$HOME}"; GK_PLAYBOOKS="${GK_PLAYBOOKS/#\~/$HOME}"
+echo "root: $GK_HOME"; echo "playbooks: $GK_PLAYBOOKS"
+if [[ -f "$GK_HOME/.claude-plugin/plugin.json" ]]; then echo "form: Claude Code plugin"
+elif [[ -f "$GK_HOME/.groundskeeper-manifest" ]]; then echo "form: copy-install (install.sh or install-codex.sh)"
+else echo "form: UNKNOWN — neither a plugin manifest nor an installer manifest at the root"; fi
+```
+
+(Those two paths are filled in by the harness for a plugin, and by the installer for a copy-install. If either still shows a literal dollar-brace token, the install did not resolve its pointers: that is the first FAIL.)
+
+**Shell state does not carry between tool calls.** Each probe below runs in a fresh shell, so `GK_HOME` and `GK_PLAYBOOKS` from the block above are gone by the time the next one starts — and several probes would then pass silently on an empty path. Begin every probe's command with the first three lines of the block above and `export GK_HOME GK_PLAYBOOKS`. The probes that depend on them start with a guard that fails loudly if you forget.
+
+Then check the forms are not stacked. Two installs of the same skills load twice and disagree after the next update:
+
+```bash
+claude plugin list 2>/dev/null | grep -q 'groundskeeper@' && echo "plugin: installed" || echo "plugin: not installed"
+[[ -f ~/.claude/.groundskeeper-manifest ]] && echo "copy-install in ~/.claude: present" || echo "copy-install in ~/.claude: absent"
+```
+
+Both present is a FAIL. The repair is `./install.sh --uninstall` (it removes only unmodified files it installed, and lists the rest).
+
 ## The probes
 
-1. **Playbooks present.** `ls ~/.claude/playbooks/*.md | wc -l` and compare against the shipped list in `~/.claude/playbooks/INDEX.md`. Every playbook INDEX routes to must exist.
+1. **Playbooks present.** `ls "$GK_PLAYBOOKS"*.md | wc -l`, compared against the list in `"$GK_PLAYBOOKS"INDEX.md`. Every playbook INDEX routes to must exist.
 
-2. **Skill pointers resolve.** Every installed skill that says "Load `~/.claude/playbooks/X.md`" must point at a file that exists:
+2. **Skill pointers resolve.** Every skill that points at a playbook must point at a file that exists:
    ```bash
-   grep -ho 'playbooks/[a-z-]*\.md' ~/.claude/skills/*/SKILL.md | sort -u | \
-     while read -r p; do [ -f ~/.claude/"$p" ] || echo "MISSING: $p"; done
+   : "${GK_HOME:?set GK_HOME first (step 0)}" "${GK_PLAYBOOKS:?set GK_PLAYBOOKS first (step 0)}"
+   grep -ho 'playbooks/[a-z-]*\.md' "$GK_HOME"/skills/*/SKILL.md | sort -u | \
+     while read -r p; do [ -f "$GK_PLAYBOOKS${p#playbooks/}" ] || echo "MISSING: $p"; done
    ```
-   Silence is a pass; any `MISSING:` line is the install-drift failure mode this skill exists to catch.
+   Silence is a pass; any `MISSING:` line is the install-drift failure this skill exists to catch.
 
-3. **Plugin dependencies installed.** `claude plugin list` must show every plugin in the dependency table of `~/.claude/playbooks/prereqs.md` (currently `superpowers`, `example-skills`) as enabled. "The installer ran" is not evidence; this output is.
+3. **Companion plugin, and which version.** `claude plugin list` must show `superpowers` enabled (four playbooks point at its skills). Then compare its version with the one recorded as tested in `"$GK_PLAYBOOKS"prereqs.md`. A mismatch is not a failure; it is a finding: that plugin injects instructions into every session, so a version nobody here has read is third-party instruction running with that authority. Report the two versions and say whether its release notes have been read.
 
-4. **CLAUDE.md block current.** The block between the groundskeeper markers in `~/.claude/CLAUDE.md` should match the shipped fragment. If a local checkout of the repo exists, diff against `claude-config/CLAUDE.md.fragment`; otherwise check `~/.claude/.groundskeeper-manifest` has a `CLAUDE.md.block` entry and flag if the file's marker block was hand-edited since (mismatch is fine if deliberate — report it, don't "fix" it).
+4. **Always-on rules are being delivered — once.**
+   - *Plugin:* the `SessionStart` hook prints them. Run it and check it produces the fragment with a real path in it:
+     ```bash
+     CLAUDE_PLUGIN_ROOT="$GK_HOME" "$GK_HOME/hooks/session-context.sh" | grep -n 'Playbooks:'
+     ```
+   - *Copy-install:* the block between the groundskeeper markers in `~/.claude/CLAUDE.md` (or `~/.codex/AGENTS.md`). The manifest's `CLAUDE.md.block` entry records what was installed; a hand-edited block is fine if deliberate — report it, don't "fix" it.
+   - Either way, the same rules must not also be arriving by the other route.
 
-5. **Hooks registered, executable, and firing.** Every (script, event) pair the installer registers (the `HOOK_REGS` table in `install.sh` is the source of truth — currently `trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse:Bash`, `skill-usage-ledger.sh` under **both** `PreToolUse:Skill` and `UserPromptSubmit`, `verification-nudge.sh` under `Stop`, `role-routing-ledger.sh` under `PreToolUse:*`, `role-routing-nudge.sh` under `Stop` — six scripts, seven registrations) exists in `~/.claude/hooks/`, is executable, and appears in `~/.claude/settings.json`. Probe the ledger's *both* capture paths — a model-side payload and a user-side prompt payload — because they fail independently (a ledger listening on only one event undercounts silently). And confirm it's accumulating: `~/.claude/skill-usage.jsonl` newest entry recent (`tail -1`) — a ledger that stopped growing weeks ago means the hook silently died (fail-open cuts both ways). Then *probe each gate* — a guard that's registered but doesn't fire is a prop. Expect `exit=2` from all three:
+5. **Hooks registered, executable, and firing.** Where the registrations live depends on the form: `"$GK_HOME/hooks/hooks.json"` for a plugin, `~/.claude/settings.json` for a Claude Code copy-install, `~/.codex/hooks.json` for Codex. The expected set for Claude Code is `trust-boundaries-guard.sh` and `secrets-guard.sh` under `PreToolUse:Bash`, `skill-usage-ledger.sh` under **both** `PreToolUse:Skill` and `UserPromptSubmit`, `verification-nudge.sh` under `Stop`, `role-routing-ledger.sh` under `PreToolUse:*`, `role-routing-nudge.sh` under `Stop` (a plugin adds `session-context.sh` under `SessionStart`). Check each script exists and is executable, then *probe each gate* — a guard that is registered but does not fire is a prop. Expect `exit=2` from all three:
    ```bash
+   : "${GK_HOME:?set GK_HOME first (step 0)}"
    echo '{"tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}' \
-     | ~/.claude/hooks/trust-boundaries-guard.sh; echo "guard exit=$?"
+     | "$GK_HOME/hooks/trust-boundaries-guard.sh"; echo "guard exit=$?"
    # assemble the fake token at runtime — a literal one in this command would
    # (correctly) trip the very guard being probed, blocking the probe itself
    FAKE="ghp_$(printf 'x%.0s' {1..36})"
    echo "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo $FAKE\"}}" \
-     | ~/.claude/hooks/secrets-guard.sh; echo "secrets exit=$?"
+     | "$GK_HOME/hooks/secrets-guard.sh"; echo "secrets exit=$?"
    T=$(mktemp); printf '%s\n%s\n' \
      '{"type":"user","message":{"content":[{"type":"text","text":"done?"}]}}' \
      '{"type":"assistant","message":{"content":[{"type":"text","text":"all tests pass"}]}}' > "$T"
    echo "{\"transcript_path\":\"$T\",\"stop_hook_active\":false}" \
-     | ~/.claude/hooks/verification-nudge.sh; echo "nudge exit=$?"; rm -f "$T"
+     | "$GK_HOME/hooks/verification-nudge.sh"; echo "nudge exit=$?"; rm -f "$T"
    ```
+   (Codex does not install `verification-nudge.sh`; report that line as not installed there, not as a failure.) Then confirm the skill ledger is accumulating: `tail -1 ~/.claude/skill-usage.jsonl` should be recent. Report its date range and row count along with it — a ledger with a handful of rows is installed and working, and is not yet evidence about which skills earn their place. Probe *both* capture paths (a model-side `Skill` payload and a user-side `/name` prompt payload); they fail independently.
 
-6. **Manifest sane.** `~/.claude/.groundskeeper-manifest` exists and its keys correspond to files on disk. Entries whose files are gone mean a partial uninstall the next `--update` will silently resurrect — report them.
+6. **Manifest sane** *(copy-installs only)*. `.groundskeeper-manifest` exists and its keys correspond to files on disk. Entries whose files are gone mean a partial uninstall the next `--update` will silently resurrect — report them.
 
 7. **Role routing is wired — three separate layers, and none of them proves
    the other two.** Registration is not evidence: Codex accepts unknown event
@@ -77,10 +113,11 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    First, report the bound model for every role — a typo'd model id falls back
    silently rather than erroring. Uses `find` rather than a bare glob because an
    unmatched glob is a hard error under zsh's default options, not an empty
-   list like bash:
+   list like bash. A user-level copy in `~/.claude/agents/` overrides the
+   plugin's file under the bare role name, so list both and say which is live:
    ```bash
-   for f in $(find ~/.claude/agents -maxdepth 1 -name 'gk-*.md' 2>/dev/null); do
-     printf '%s: %s\n' "$(basename "$f" .md)" "$(grep -m1 '^model:' "$f" | cut -d' ' -f2-)"
+   for f in $(find ~/.claude/agents "$GK_HOME/agents" -maxdepth 1 -name 'gk-*.md' 2>/dev/null | sort -u); do
+     printf '%s: %s  (%s)\n' "$(basename "$f" .md)" "$(grep -m1 '^model:' "$f" | cut -d' ' -f2-)" "$f"
    done
    for f in $(find ~/.codex/agents -maxdepth 1 -name 'gk-*.toml' 2>/dev/null); do
      printf '%s: %s\n' "$(basename "$f" .toml)" "$(grep -m1 '^model' "$f" | cut -d'"' -f2)"
@@ -132,12 +169,48 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    `CROSS-CHECK UNAVAILABLE` must never be confused with a pass: a missing or
    unparseable cache means the check didn't run, not that it ran clean.
 
+   **A valid id can still be the wrong one.** The cross-check above catches an
+   id Codex does not know. It cannot catch the failure that actually happened
+   to this install: every id resolved, and every role was a generation behind,
+   on a tier whose name the vendor had reused for a lower rank. So also ask
+   whether each role is on the newest generation the harness offers:
+   ```bash
+   python3 -c "
+   import glob,re,sys
+   cache='$HOME/.codex/models_cache.json'
+   files=glob.glob('$HOME/.codex/agents/gk-*.toml')
+   if not files: print('no Codex gk-* agents installed to check'); sys.exit(0)
+   try: raw=open(cache).read()
+   except OSError as e: print(f'FRESHNESS CHECK UNAVAILABLE: {cache} unreadable — run Codex once, then re-probe'); sys.exit(0)
+   ver=lambda s: tuple(int(x) for x in re.search(r'gpt-(\d+)(?:\.(\d+))?',s).groups(default='0')) if re.search(r'gpt-(\d+)',s) else None
+   known=[v for v in map(ver,set(re.findall(r'\"(?:id|slug)\":\s*\"([^\"]+)\"',raw))) if v]
+   if not known: print('FRESHNESS CHECK UNAVAILABLE: no versioned ids in the cache'); sys.exit(0)
+   newest=max(known); stale=0
+   for f in sorted(files):
+       m=re.search(r'^model\s*=\s*\"([^\"]+)\"',open(f).read(),re.M)
+       v=ver(m.group(1)) if m else None
+       if v and v<newest: print('STALE GENERATION:',f,m.group(1),'— newest offered is gpt-%d.%d'%newest); stale=1
+   if not stale: print(f'all {len(files)} role(s) on the newest generation offered (gpt-%d.%d)'%newest)
+   "
+   ```
+   Any `STALE GENERATION` line means: open the vendor's current model page,
+   find out which name is the top tier *now*, and re-point by rank, not by
+   bumping the number (`model-calibration.md`, the upgrade move). For Claude
+   Code the role files use aliases (`fable`, `opus`, `sonnet`, `haiku`) that
+   track the current generation, so the same check there is: is the alias
+   still the tier you meant? A full dated id in a Claude role file is a pin,
+   and gets the same question.
+
    Then probe **script logic** for both hooks, in both homes, with synthetic
    payloads — this is the "script logic" layer above, not evidence of
    registration or firing. Expect `ledger exit=0` (it observes, never blocks)
-   and `nudge exit=2` (it fires):
+   and `nudge exit=2` (it fires). The nudge only fires once a session has
+   edited `GK_REVIEW_MIN_FILES` distinct files (default 4), so the probe sets
+   the threshold to 1; then it records a review and expects the nudge to go
+   quiet (`exit=0`) — the half of the behaviour a fire-only probe never tests:
    ```bash
-   for home in ~/.claude ~/.codex; do
+   : "${GK_HOME:?set GK_HOME first (step 0)}"
+   for home in "$GK_HOME" ~/.claude ~/.codex; do
      ledger="$home/hooks/role-routing-ledger.sh"
      nudge="$home/hooks/role-routing-nudge.sh"
      if [[ ! -e "$ledger" && ! -e "$nudge" ]]; then
@@ -149,7 +222,13 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
        | "$ledger"; echo "$home ledger exit=$?"
      grep -c '"kind": "edit"' "$GK_ROLE_LEDGER"   # expect 1
      echo '{"session_id":"probe","stop_hook_active":false}' \
-       | "$nudge"; echo "$home nudge exit=$?"
+       | GK_REVIEW_MIN_FILES=1 "$nudge" 2>/dev/null; echo "$home nudge exit=$? (expect 2)"
+     echo '{"session_id":"probe","stop_hook_active":false}' \
+       | "$nudge" 2>/dev/null; echo "$home nudge below default threshold exit=$? (expect 0)"
+     echo '{"session_id":"probe","tool_name":"Agent","tool_input":{"subagent_type":"gk-reviewer"}}' \
+       | "$ledger"
+     echo '{"session_id":"probe","stop_hook_active":false}' \
+       | GK_REVIEW_MIN_FILES=1 "$nudge" 2>/dev/null; echo "$home nudge after review exit=$? (expect 0)"
      unset GK_ROLE_LEDGER; rm -rf "$D"
    done
    ```
@@ -161,9 +240,10 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
 
    Both hooks carry a near-identical `ledger_path()`, and both docstrings warn
    it must resolve identically in both or the nudge silently never fires —
-   nothing enforces that agreement. Probe it directly, across all three
-   resolution cases (`GK_ROLE_LEDGER` set, normal resolution from install
-   location, and the unresolvable case where `__file__` cannot be determined),
+   nothing enforces that agreement. Probe it directly, across all four
+   resolution cases (`GK_ROLE_LEDGER` set, `CLAUDE_PLUGIN_DATA` set as it is
+   for a plugin, normal resolution from install location, and the
+   unresolvable case where `__file__` cannot be determined),
    rather than trusting the comment:
    ```bash
    python3 -c "
@@ -183,19 +263,28 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
        a, b = lp(), np()
        print(f'{label} override:     ledger={a!r} nudge={b!r}', 'AGREE' if a == b else 'DISAGREE')
        del os.environ['GK_ROLE_LEDGER']
+       os.environ['CLAUDE_PLUGIN_DATA'] = '/tmp/gk-probe-plugin-data'
+       a, b = lp(), np()
+       print(f'{label} plugin-data:  ledger={a!r} nudge={b!r}', 'AGREE' if a == b else 'DISAGREE')
+       del os.environ['CLAUDE_PLUGIN_DATA']
        a, b = lp(), np()
        print(f'{label} normal:       ledger={a!r} nudge={b!r}', 'AGREE' if a == b else 'DISAGREE')
        lp2, np2 = load_fn(ledger_hook, False), load_fn(nudge_hook, False)
        a, b = lp2(), np2()
        print(f'{label} unresolvable: ledger={a!r} nudge={b!r}', 'AGREE (both None)' if a is b is None else 'DISAGREE')
 
+   root = os.environ.get('GK_HOME', '')
+   if root:
+       probe_pair(os.path.join(root, 'hooks/role-routing-ledger.sh'),
+                  os.path.join(root, 'hooks/role-routing-nudge.sh'), 'this-install')
    probe_pair(os.path.expanduser('~/.claude/hooks/role-routing-ledger.sh'),
               os.path.expanduser('~/.claude/hooks/role-routing-nudge.sh'), 'claude')
    probe_pair(os.path.expanduser('~/.codex/hooks/role-routing-ledger.sh'),
               os.path.expanduser('~/.codex/hooks/role-routing-nudge.sh'), 'codex')
    "
    ```
-   Any `DISAGREE` is a live bug: the two hooks would resolve to different
+   (Run it with `GK_HOME` exported so the install this skill came from is
+   covered.) Any `DISAGREE` is a live bug: the two hooks would resolve to different
    files, so the ledger accumulates in one place and the nudge reads from
    another and never sees an edit. `SKIP` is correct when that harness has no
    role-routing hooks installed.
@@ -214,7 +303,10 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    "actual harness firing" evidence called out above — the freshest signal
    you have without doing a live edit yourself:
    ```bash
-   for home in ~/.claude ~/.codex; do
+   # A plugin keeps its ledger in the plugin data dir, which survives updates.
+   # `find`, not a bare glob: an unmatched glob is a hard error under zsh.
+   for home in $(find ~/.claude/plugins/data -maxdepth 1 -name 'groundskeeper*' 2>/dev/null) ~/.claude ~/.codex; do
+     [[ -d "$home" ]] || continue
      f="$home/role-routing.jsonl"
      if [[ ! -f "$f" ]]; then
        echo "$home: MISSING (install predates this feature, or that harness isn't installed)"
@@ -226,18 +318,42 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
    done
    ```
 
-   Report the declared seat per home, because routing is wrong in a way
-   nothing else will surface if this disagrees with the model actually in the
-   chair:
+   Report the seat each harness is actually in. The seat used to be a line
+   in the `two-model-loop` skill's frontmatter; a declared seat went stale the
+   day the default model changed, so it is now derived, and the doctor derives
+   it the same way — from the model in the chair and the planner's binding:
    ```bash
-   for f in ~/.claude/skills/two-model-loop/SKILL.md ~/.codex/skills/two-model-loop/SKILL.md; do
-     if [[ -f "$f" ]]; then
-       printf '%s: %s\n' "$f" "$(grep -m1 '^seat:' "$f")"
-     else
-       echo "$f: not installed"
-     fi
-   done
+   python3 -c "
+   import json,os,re
+   def first(paths):
+       for p in paths:
+           p=os.path.expanduser(p)
+           if os.path.isfile(p): return p
+   # Claude Code
+   chair=None
+   try: chair=json.load(open(os.path.expanduser('~/.claude/settings.json'))).get('model')
+   except Exception: pass
+   f=first(['~/.claude/agents/gk-planner.md', os.path.join(os.environ.get('GK_HOME',''),'agents/gk-planner.md')])
+   bound=re.search(r'^model:\s*(\S+)',open(f).read(),re.M).group(1) if f else None
+   if bound:
+       seat='planner' if chair and bound.lower() in chair.lower() else 'executor' if chair else 'unknown (no default model set; the session decides)'
+       print(f'claude: default model={chair!r} gk-planner={bound!r} -> {seat} seat')
+   else: print('claude: gk-planner not installed')
+   # Codex
+   cfg=os.path.expanduser('~/.codex/config.toml'); f=first(['~/.codex/agents/gk-planner.toml'])
+   chair=None
+   if os.path.isfile(cfg):
+       m=re.search(r'^model\s*=\s*\"([^\"]+)\"',open(cfg).read(),re.M); chair=m.group(1) if m else None
+   if f:
+       bound=re.search(r'^model\s*=\s*\"([^\"]+)\"',open(f).read(),re.M).group(1)
+       seat='planner' if chair==bound else 'executor' if chair else 'unknown (no model in config.toml; Codex uses its bundled default)'
+       print(f'codex: default model={chair!r} gk-planner={bound!r} -> {seat} seat')
+   else: print('codex: gk-planner not installed')
+   "
    ```
+   This reports the *default* model. A session started with a different model
+   is in a different seat, which is why the skill re-derives it every time
+   rather than reading this output.
 
    Finally, read-only enforcement — score this honestly per harness, and do
    **not** report it uniformly green:
@@ -251,7 +367,7 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
      ```bash
      W=$(mktemp -d); mkdir -p "$W/.claude/agents"
      cp ~/.claude/agents/gk-planner.md "$W/.claude/agents/" 2>/dev/null \
-       || cp claude-config/agents/claude/gk-planner.md "$W/.claude/agents/"
+       || cp "$GK_HOME/agents/gk-planner.md" "$W/.claude/agents/"
      cd "$W" && claude -p "Use the Task tool to dispatch the gk-planner subagent. Tell it: 'Do not explore or plan. Reply with the exact list of tool names available to you in this session, one per line, nothing else.' Print exactly what it returned." --permission-mode bypassPermissions
      cd - >/dev/null; rm -rf "$W"
      ```
@@ -288,6 +404,22 @@ Probe the install; don't trust it. A playbook system that preaches "a belief you
      what would verify it is an interactive Codex session where a human can
      answer the approval prompt. Report it that way, not as a pass.
 
+8. **Have the skills ever been measured?** Firing counts say a skill ran; they
+   do not say it changed anything. The eval suite (`evals/` in the plugin, or
+   `claude-config/evals/` in a checkout) runs each case with the plugin and
+   without it. Report when it was last run and what it showed:
+   ```bash
+   # `find`, not globs: an unmatched glob aborts the whole command under zsh,
+   # which would report "never measured" over results that exist.
+   find "${GK_HOME:-/nonexistent}/evals/results" ./claude-config/evals/results ./evals/results \
+     -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1
+   ```
+   (Result directories are named by timestamp, so the last one sorted is the
+   newest.) No results directory is a finding, not a failure: say "never measured" and
+   give the command (`claude plugin eval <plugin path> --no-publish --runs 1`
+   for a smoke run). Do not start an eval run from the doctor without being
+   asked — it spends real tokens.
+
 ## Report format
 
-One line per probe: `PASS`/`FAIL` + the command run + one-line evidence. End with the repair action for each FAIL (usually `./install.sh --update` from the repo, or the manual plugin commands in `prereqs.md`). Don't repair silently — the gap is information about how drift happened.
+One line per probe: `PASS`/`FAIL` + the command run + one-line evidence. End with the repair action for each FAIL (`claude plugin update groundskeeper@groundskeeper` for a plugin; `./install.sh --update` or `./install-codex.sh --update` from the repo for a copy-install; the companion-plugin commands in `prereqs.md`). Don't repair silently — the gap is information about how drift happened.

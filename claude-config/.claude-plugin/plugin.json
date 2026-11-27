@@ -1,0 +1,10 @@
+{
+  "name": "groundskeeper",
+  "version": "3.0.0",
+  "description": "The engineer + agent playbook: evidence-first skills, role-bound planner/executor/reviewer agents, and guard hooks.",
+  "author": {
+    "name": "Home for Deranged Scientists"
+  },
+  "homepage": "https://github.com/homeforderangedscientists/groundskeeper",
+  "repository": "https://github.com/homeforderangedscientists/groundskeeper"
+}

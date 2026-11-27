@@ -1,19 +1,19 @@
 ---
 name: plan-quality-rubric
-description: Use after writing a plan and before starting implementation — checks whether the plan is actually executable. Catches placeholders, oversized steps, spec-coverage gaps, codebase mismatches, unpredicted test outputs, and missing descope. Complements `superpowers:writing-plans` (which produces the plan) with a quality gate (which validates it).
+description: Use after writing a plan for consequential work and before starting implementation — checks whether the plan is actually executable. Catches placeholders, oversized steps, spec-coverage gaps, codebase mismatches, unpredicted test outputs, and missing descope. Complements `superpowers:writing-plans` (which produces the plan) with a quality gate (which validates it).
 user-invocable: true
 argument-hint: "[plan file or plan to check]"
 ---
 
 # Plan Quality Rubric
 
-Load `~/.claude/playbooks/plan-quality.md` for the full rubric and template. Apply these checks to the current plan before execution. Worked example of a plan that passes all seven checks (with annotations): [examples/passing-plan.md](examples/passing-plan.md) — when a plan's shape is wrong, compare against it before rewriting.
+Load `${CLAUDE_PLUGIN_ROOT}/playbooks/plan-quality.md` for the full rubric and template. Apply these checks to the current plan before execution. A written plan is for consequential work; if this plan is longer than the diff it describes will be, say so — that is a finding too. Worked example of a plan that passes all seven checks (with annotations): [examples/passing-plan.md](examples/passing-plan.md) — when a plan's shape is wrong, compare against it before rewriting.
 
 ## The seven checks
 
 1. **No placeholders.** Every step contains actual content. No "TBD," no "similar to above," no "implement later," no "add appropriate error handling." A plan you can nod along to but couldn't execute yourself isn't specific enough.
 
-2. **Each step is one action, 2–5 minutes long.** If a step would take longer, split it. *Qualifier:* when architecture hands you small blame radius for free (one-feature-per-directory, tight interface contract, self-contained package), a larger step can still satisfy the rule. Check the proxy against the goal.
+2. **Each step is one verifiable outcome with a named check.** Size it to blame radius: when it fails you know where, and the executor can tell a real pass from a plausible one. For a frontier-tier executor that can be a whole self-contained unit; for a weaker or unfamiliar executor hold a 2–5 minute hard ceiling. Split any step with two independent ways to fail, or one that crosses a system boundary.
 
 3. **The plan covers the spec.** Walk every spec section and point at the task that implements it. A section with no task is not a gap in the plan — it's a gap in the feature.
 

@@ -1,7 +1,7 @@
 ---
 name: gk-executor
-description: Implements one assigned step of an existing plan. Write-enabled. Dispatch for parallel fan-out, or from the planner seat.
-model: opus
+description: Implements one assigned step of an existing plan. Write-enabled. Dispatch for parallel fan-out or mechanical work, from the planner seat.
+model: sonnet
 effort: medium
 ---
 

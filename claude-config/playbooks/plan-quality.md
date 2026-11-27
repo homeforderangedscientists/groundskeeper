@@ -1,6 +1,8 @@
 # Plan Quality
 
-**Prereq skill:** `superpowers:writing-plans` covers *how* to write a plan. This playbook is the *rubric* for whether the plan you wrote is good enough to execute. See `prereqs.md`.
+**Companion skill:** `superpowers:writing-plans` covers *how* to write a plan. This playbook is the *rubric* for whether the plan you wrote is good enough to execute. See `prereqs.md`.
+
+**Scope:** a written plan is for consequential work (the tiers are in `the-loop.md`). Routine work plans in a few lines of conversation; the rubric's checks on spec coverage, codebase match, and explicit descope still apply to those lines, at their size.
 
 > A plan is a contract you write with future-you. Future-you will be context-deprived, possibly stressed, definitely without the reasoning you had during planning. The plan either carries that reasoning forward or it doesn't — and if it doesn't, future-you will fill the gaps with whatever seems plausible.
 
@@ -10,9 +12,9 @@
 **Why:** "TODO: handle errors later" is the engineer outsourcing the hard part to future-them. Future-them will be confused, stressed, and without context. The hard part has to be done *at plan time*, not at implementation time.
 **How to apply:** Every step contains the actual content. No "TBD," no "similar to above," no "implement later," no "add appropriate error handling." If you can't say what the error handling is, you're not ready to plan it yet — go back to brainstorming. A plan you can read and nod along to but couldn't execute yourself isn't specific enough. *Clause:* **a known-failing test deferred to "future work" is a TODO, not TDD** — if you can already write the failing test, the work belongs in this plan, not the next one.
 
-### Each step is one action, two to five minutes long
-**Why:** Bigger steps hide complexity and break the TDD rhythm. "Implement the feature" is a chapter, not a step. Small steps also mean small blame radius — when a step fails you know exactly where.
-**How to apply:** "Write the failing test" is a step. "Run the test and verify it fails" is a step. "Write the minimal implementation" is a step. If a step would take longer than five minutes, split it. *Qualifier:* the five-minute rule is a *proxy* for "small blame radius." When architecture hands you small blame radius for free (a one-feature-per-directory layout, a tight interface contract, a self-contained package with its own test file), a single step can be larger than five minutes and still satisfy the rule. Check the proxy against the goal.
+### Size each step to its blame radius
+**Why:** Bigger steps hide complexity. "Implement the feature" is a chapter, not a step. The goal is that when a step fails, you know exactly where — and that the executor can tell a real pass from a plausible one. Step *duration* was only ever a proxy for that, and the proxy is tier-dependent: a plan pre-chewed to five-minute steps for an executor that did not need it costs more to write and read than the work costs to do.
+**How to apply:** One step is one verifiable outcome with a named check: the test that pins it, the command that proves it, the expected output. For a frontier-tier executor, that can be a whole self-contained unit (one module and its test file; one endpoint and its contract test). For a weaker or unfamiliar executor, hold the **2–5 minute hard ceiling** — "write the failing test" is a step, "run it and confirm the failure" is a step, "write the minimal implementation" is a step (`model-calibration.md`). At any tier, split a step when it has two independent ways to fail, when it crosses a system boundary, or when you cannot state its check in one line.
 
 ### The plan must cover the spec — and match the codebase
 **Why:** A plan that drifts from the spec produces a feature that drifts from the requirement. Every section of the spec without a corresponding task is not a gap in the plan — it is a gap in the feature. And a plan can be wrong about the *codebase*, not just the spec: "create new test file" for a module that already has one (with a different mock convention), field names from the planning conversation that don't match the real schema.
@@ -41,8 +43,8 @@
 - Requirement C → Step 1 (prerequisite)
 
 ## Steps
-1. [Atomic action, 2-5 minutes] — including the actual command/test/file, and for TDD steps the predicted failing output
-2. [Atomic action, 2-5 minutes]
+1. [One verifiable outcome] — the actual command/test/file, the check that proves it, and for TDD steps the predicted failing output
+2. [One verifiable outcome]
 3. ...
 
 ## Cross-system order-of-operations
@@ -73,7 +75,7 @@
 ## Pins
 
 - *If you can't fill in the step right now, you can't implement it right now.*
-- *If a step takes longer than five minutes, split it.*
+- *One step, one check. If you can't name the check in a line, split the step.*
 - *Walk every spec section and name the task that implements it. Walk the plan's nouns against the tree.*
 - *An unpredicted failure proves nothing. Say what red you expect, then check you got that red.*
 - *Every plan has a descoped section. Every descoped item has a reason.*

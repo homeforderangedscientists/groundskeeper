@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-context.sh\"" } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/trust-boundaries-guard.sh\"" },
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/secrets-guard.sh\"" }
+      ] },
+      { "matcher": "Skill", "hooks": [
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage-ledger.sh\"" }
+      ] },
+      { "matcher": "*", "hooks": [
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/role-routing-ledger.sh\"" }
+      ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/skill-usage-ledger.sh\"" } ] }
+    ],
+    "Stop": [
+      { "hooks": [
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/verification-nudge.sh\"" },
+        { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/role-routing-nudge.sh\"" }
+      ] }
+    ]
+  }
+}

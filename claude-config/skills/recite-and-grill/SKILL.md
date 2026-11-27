@@ -7,7 +7,7 @@ argument-hint: "[full | delta]"
 
 # Recite and Grill
 
-The rule this executes: `~/.claude/playbooks/the-loop.md` — *"Make the agent tell you what it thinks you're building — then grill it."* The agent's model of the product is a guess until it's been recited and corrected out loud. The value proposition is not derivable from a type definition.
+The rule this executes: `${CLAUDE_PLUGIN_ROOT}/playbooks/the-loop.md` — *"Make the agent tell you what it thinks you're building — then grill it."* The agent's model of the product is a guess until it's been recited and corrected out loud. The value proposition is not derivable from a type definition.
 
 Honest scope: this skill structures the recitation and forces the inversion. The *catch* — hearing the wrong feature named as the heart and knowing it's wrong — is human judgment and stays with the human.
 

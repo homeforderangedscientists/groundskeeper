@@ -1,6 +1,6 @@
 name = "gk-executor"
-description = "Implements one assigned step of an existing plan. Write-enabled. Dispatch for parallel fan-out, or from the planner seat."
-model = "gpt-5.6-terra"
+description = "Implements one assigned step of an existing plan. Write-enabled. Dispatch for parallel fan-out or mechanical work, from the planner seat."
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """

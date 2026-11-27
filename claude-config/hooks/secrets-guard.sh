@@ -75,7 +75,7 @@ def main():
                 "an environment variable or the secret manager's CLI instead "
                 "(and verify properties, not values: `wc -c`, not `echo`). "
                 "If this value was real, it is now in the transcript: rotate it. "
-                "See ~/.claude/playbooks/trust-boundaries.md.\n")
+                "See the trust-boundaries playbook.\n")
             sys.exit(2)
     sys.exit(0)
 

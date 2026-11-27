@@ -1,28 +1,22 @@
 ---
 name: devops-gotchas
-description: Use when a DevOps problem has the smell of a specific known trap — bash script buffering, GitHub Actions token scope, Slack mrkdwn vs Markdown, docker port mappings, build-arg plumbing. These are the traps that burn hours if you don't recognize them immediately.
+description: Use when a DevOps problem smells like a known trap, or before touching release tokens, deploy scripts, compose build args, BaaS keys, edge functions, or cert renewal. A catalogue of thirty dated traps, each with the command that checks whether you are exposed.
 ---
 
 # DevOps Gotchas
 
-Load `~/.claude/playbooks/devops-gotchas.md` for the full catalogue with worked fixes.
+The catalogue is `${CLAUDE_PLUGIN_ROOT}/playbooks/devops-gotchas.md`. This file lists none of the traps: the last version kept its own "greatest hits," and they turned into a second, different list.
 
 ## Apply when
 
-- A DevOps problem smells specific — a Slack message renders wrong, a GitHub Action fails authentication, a docker-compose build arg isn't taking, a bash pipeline swallows errors
-- You've spent more than 15 minutes on a "weird" infrastructure issue
-- Onboarding someone else and want to warn them about the local traps
+- A DevOps problem smells specific — a Release that triggers nothing, a version stamp reading `unknown`, an API that 404s behind a config that looks right, a secret that is "wrong" for no reason
+- More than fifteen minutes have gone into a "weird" infrastructure issue
+- Before work in an area the catalogue covers — read its 🟥 entries for that area first
 
-## Greatest hits (see playbook for the full list and fixes)
+## How to use the catalogue
 
-- **Bash script buffering** — `set -euo pipefail` is the minimum. `set -x` for debugging. `PIPESTATUS` for pipeline error propagation. `exec` for log redirection.
-- **GitHub Actions token scope** — `GITHUB_TOKEN` defaults to read-only for external PRs. Release automation and cross-repo actions need `permissions:` blocks or a PAT.
-- **Slack `mrkdwn` ≠ Markdown** — `*bold*` not `**bold**`, `<url|text>` not `[text](url)`. Test in Slack's message builder, not in your editor.
-- **Docker port mappings** — `-p 8080:80` means host:container, not the other way. `EXPOSE` in the Dockerfile is documentation, not a port-publish.
-- **Docker build-arg plumbing** — `ARG` must appear *after* the `FROM` it scopes to. Values set in `docker-compose.yml` under `build.args` only reach `ARG` declarations, not `ENV`. To make a build-arg available at runtime, declare `ARG X` then `ENV X=$X`.
-- **compose vs docker run parity** — `docker-compose` sets different defaults than `docker run` (hostnames, networks, restart policy). Test the compose path, not the docker-run path.
-- **Secrets in env files** — `.env` files are tracked in `.gitignore` *and* `.dockerignore` *and* reviewed on every new repo.
-
-## Pattern
-
-Each gotcha in the playbook is named, shown with a minimal repro, diagnosed, and fixed. When you hit a new one, add it to the playbook with the same shape — the point of this file is accumulated scar tissue, and the accumulation only works if the next surprise gets written down.
+1. Grep it for the symptom before forming a theory: `grep -n -i '<symptom word>' ${CLAUDE_PLUGIN_ROOT}/playbooks/devops-gotchas.md`.
+2. Read the matching entry's provenance line. **Recorded** and **Bound to** say how old the claim is and what version it was about; if your tool has moved past it, treat the entry as a lead.
+3. Run the entry's **Check** and paste the output. The check decides whether the trap applies — not the resemblance.
+4. If the check contradicts the entry, the entry is wrong: say so, and fix or retire it in the same change.
+5. When a new trap bites, add it with its number, severity, and a full provenance line while the versions are still known.

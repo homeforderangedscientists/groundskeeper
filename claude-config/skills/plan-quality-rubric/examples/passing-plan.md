@@ -21,7 +21,7 @@ The task: add rate limiting to a public `POST /api/v1/feedback` endpoint (Expres
 **Prerequisite from another system** *[check 5: cross-system order-of-operations explicit]*
 1. Add `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_S` to the deploy environment (staging first) and confirm with the deploy manifest **before** task 7 ships. Own task, listed first, because the code reads them at boot.
 
-**Steps** *[check 2: each one action, 2–5 min]*
+**Steps** *[check 2: each one verifiable outcome with a named check — sized here for a weaker executor, so 2–5 min each]*
 2. Add `rateLimit` config block to `src/config.ts` reading the two env vars, defaulting to 10 req / 60 s. *[check 1: actual values, no "sensible defaults TBD"]*
 3. Write failing test: 11th unauthenticated POST within the window returns 429.
    **Predicted red:** `expected 429, got 201` — 1 failed, 4 passed in `feedback.test.ts`. *[check 6: named expected output]*

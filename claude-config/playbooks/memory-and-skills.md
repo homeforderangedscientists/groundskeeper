@@ -6,7 +6,7 @@
 
 ### Memory has four types. Use the right one or it rots
 **Why:** User facts, feedback, project state, and reference pointers have different staleness profiles. Mixing them produces a junk drawer where nothing is trusted because some of it is always wrong.
-**How to apply:** User preferences → **user memory**. Corrections from past conversations → **feedback memory**. Sprint cycle, current version, live project state → **project memory**. Pointers to Linear/Slack/external docs → **reference memory**. Write the type at the top of every memory file.
+**How to apply:** User preferences → **user memory**. Corrections from past conversations → **feedback memory**. Sprint cycle, current version, live project state → **project memory**. Pointers to Linear/Slack/external docs → **reference memory**. Write the type at the top of every memory file. Claude Code's native memory now carries exactly these four types in each file's frontmatter, so there the typing is done for you; what the harness does not do is everything below — probing, pruning, and saving the why.
 
 ### Stale memory is worse than no memory
 **Why:** An agent with no memory asks. An agent with stale memory acts — confidently, on last quarter's facts, with no tell that anything's wrong. The lookup the first agent would do is the one the second agent skips.
@@ -34,9 +34,9 @@
 **Why:** A procedure buried in CLAUDE.md is ambient noise — I read it and don't follow it because it wasn't invoked. Skills are executed on purpose, step by step.
 **How to apply:** If a thing must happen reliably, it needs a host other than my attention. Promote "remember to do X" from CLAUDE.md to a skill that executes X.
 
-### Rigid skills exist for a reason. Don't adapt the discipline away
-**Why:** Rigid skills (TDD, systematic debugging, verification-before-completion) feel like overkill in exactly the moments they're needed most — when you're tired, when you're sure, when the fix is "obvious."
-**How to apply:** When a skill says "do this exact sequence," do the exact sequence. If you're thinking "I'll skip step 3 because I already know," that's the thought the skill exists to interrupt.
+### Rigid skills exist for a reason. Don't adapt the discipline away — and don't invoke it where it doesn't apply
+**Why:** Rigid skills (systematic debugging, verification-before-completion) feel like overkill in exactly the moments they're needed most — when you're tired, when you're sure, when the fix is "obvious." The opposite failure is as real: a rigid skill fired on work it was not built for is ritual, and ritual teaches that gates are theater.
+**How to apply:** Two separate decisions. *Whether* the skill applies is a judgment about the task's tier (`the-loop.md`) — make it out loud. *Once it applies*, do the exact sequence; "I'll skip step 3 because I already know" is the thought the skill exists to interrupt. Evidence skills (verification, probes) apply at every tier. Pacing skills (brainstorming, written plans) apply to consequential work.
 
 ### Write a skill after the third correction
 **Why:** The first correction is a one-off. The second is a pattern. The third is the moment "I keep saying this" becomes "the system should enforce this." Promoting earlier wastes a skill slot on a fluke; promoting later means you've spent a week re-typing the same sentence. Three is the elbow of the curve.
@@ -56,15 +56,23 @@ Promotion has a cost: a shared abstraction is code every consumer becomes couple
 
 The test has two parts: (1) is the logic still finding its shape (duplicate) or has it stabilized across callers (extract); and (2) are the copies drifting silently (extract regardless).
 
-## Prune what never fires
+## Prune what never fires — and what fires without changing anything
 
-Promotion has a mirror: every installed skill costs description tokens in every session forever, so skills that never fire are debt, not insurance. The usage ledger (`~/.claude/skill-usage.jsonl`, written by the `skill-usage-ledger.sh` hook) measures firings so nobody has to count. At each edition cycle — or any retro where the skill roster feels heavy — aggregate and read the bottom of the list:
+Promotion has a mirror: every installed skill costs description tokens in every session forever, so skills that never fire are debt, not insurance. Firing is necessary and not sufficient: a skill can fire daily and change nothing, because the model would have done the same without it. Ask the revert question of the skill itself — *would the output differ with the skill removed?* — and answer it with a measurement: `claude plugin eval` runs each case in `evals/` with the plugin and without it and reports the difference. A skill whose cases score the same in both arms is a *candidate* for dead weight at this model tier (`model-calibration.md`, the upgrade move) — a candidate, because the instrument is only as good as its cases. The suite shipped here is a starting set of single-turn prompts; on its first run no case told the two arms apart, which says more about the cases than about the skills. Do not prune on it until it has cases that exercise the skill in question, with tools and more than one turn.
+
+Two instruments, then. Firings first. The usage ledger (`~/.claude/skill-usage.jsonl`, written by the `skill-usage-ledger.sh` hook) measures firings so nobody has to count. At each edition cycle — or any retro where the skill roster feels heavy — aggregate and read the bottom of the list:
 
 ```bash
 python3 -c "import json,collections; c=collections.Counter(json.loads(l)['skill'] for l in open('$HOME/.claude/skill-usage.jsonl')); [print(f'{n:5d}  {s}') for s,n in c.most_common()]"
 ```
 
-A zero-fire skill gets one question before deletion: is it dormant-by-design (rescue protocols, incident skills — insurance you *hope* never fires) or dead weight? Firing counts say which skills ran; only retros say which ones helped. Prune on both.
+A zero-fire skill gets one question before deletion: is it dormant-by-design (rescue protocols, incident skills — insurance you *hope* never fires) or dead weight? Then effect:
+
+```bash
+claude plugin eval <path-to-plugin> --runs 3   # WITH / W-OUT / Δ per case
+```
+
+Firing counts say which skills ran; the eval delta says which changed the output; only retros say which ones helped. Prune on all three. A ledger with a few rows in it is not yet evidence of anything — check its date range before reading its bottom.
 
 ## See also
 

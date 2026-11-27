@@ -12,12 +12,12 @@ Everything subtler stays a judgment call — that's what the trust-boundaries
 playbook is for. Exit 2 blocks the tool call; stderr goes to the agent.
 Parse failures fail OPEN (exit 0): this is a backstop, not a sandbox.
 
-Installed to ~/.claude/hooks/ and registered in ~/.claude/settings.json by
-the groundskeeper installer; to ~/.codex/hooks/ and hooks.json by
-install-codex.sh. Probe it (groundskeeper-doctor, probe 5):
+Registered by the plugin's hooks/hooks.json; or installed to ~/.claude/hooks/
+and registered in settings.json by install.sh; or to ~/.codex/hooks/ and
+hooks.json by install-codex.sh. Probe it (groundskeeper-doctor, probe 5):
 
   echo '{"tool_name":"Bash","tool_input":{"command":"git push -f"}}' \
-    | ~/.claude/hooks/trust-boundaries-guard.sh   # expect exit 2
+    | <install root>/hooks/trust-boundaries-guard.sh   # expect exit 2
 """
 import json
 import os
@@ -116,7 +116,7 @@ def main():
                 "what you wanted to do and why, and ask the user to run it "
                 "deliberately (or use --force-with-lease for pushes where a "
                 "lease is what you actually need). "
-                "See ~/.claude/playbooks/trust-boundaries.md.\n")
+                "See the trust-boundaries playbook.\n")
             sys.exit(2)
     sys.exit(0)
 

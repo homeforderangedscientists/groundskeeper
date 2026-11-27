@@ -1,6 +1,6 @@
 # Pipeline Foundation
 
-> Git-flow, conventional commits, ignore files, version management, and local dev parity. Before any CI, any deploy, any release automation — this has to be in place. Track A (self-hosted VPS + Docker) and Track B (PaaS + BaaS) share this layer.
+> Trunk-based branching, conventional commits, ignore files, version management, and local dev parity. Before any CI, any deploy, any release automation — this has to be in place. Track A (self-hosted VPS + Docker) and Track B (PaaS + BaaS) share this layer.
 
 ## The six pipeline rules (from the DevOps playbook)
 
@@ -15,11 +15,17 @@ Pin these above your desk:
 
 ## Foundation checklist
 
-### Git-flow branching
-- **Two long-lived branches:** `develop` (default) and `main` (production).
-- **Feature branches** off `develop`, merge back via PR.
-- **`main` gets branch protection:** require PR, require status checks.
-- **GitHub's default branch must be `develop`** if you're using git-flow. Otherwise release-please and other tools default to the wrong branch. Set this in Settings → Branches **before** wiring up release automation.
+### Trunk-based branching
+- **One long-lived branch:** `main`, which is also the default branch. Everything else is short-lived.
+- **Feature branches** off `main`, merged back by pull request, usually within a day or two. Small PRs are the unit agents produce best and humans review best.
+- **`main` is not production.** Production is the last published Release. The release tool (below) opens a Release PR against `main`; merging it cuts the tag, and the tag is what deploys. That gap is the release control a `develop` branch used to provide, without a second branch to reconcile.
+- **`main` gets branch protection:** require a pull request, require status checks, and require an approving review from a human or code owner who is not the author. With agents opening PRs, that last rule is the difference between a gate and a formality — an agent must not be able to approve its own work, directly or through a workflow token (see `ci-and-release.md`).
+- **Probe it** — a protection nobody has queried is a belief (`audits.md`):
+  ```bash
+  gh api "repos/{owner}/{repo}/branches/main/protection"   # classic protection: expect an object, not 404
+  gh api "repos/{owner}/{repo}/rules/branches/main"        # rulesets: expect a non-empty array
+  ```
+- *Why trunk, when earlier editions said git-flow:* three entries in `devops-gotchas.md` (#9 default-branch confusion, #14 squash-merge divergence, #15 evil merges) are all costs of keeping `develop` and `main` in step. For a solo developer or small fleet shipping frequent small PRs, the second branch bought a staging concept the Release PR already provides. *When git-flow is still right:* several supported release lines at once, or a regulated release train where `main` must only ever hold audited code. If you use it, read those three gotchas first and make `develop` the default branch before wiring release automation.
 
 ### Conventional commits
 - Every commit message is `type(scope): subject` — `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`, `build:`, `perf:`.
@@ -29,7 +35,10 @@ Pin these above your desk:
 
 ### Ignore files
 - **`.gitignore`** excludes `.env`, `__pycache__`, `node_modules`, `*.log`, `logs/`, build artifacts, editor junk, `.DS_Store`, coverage reports.
-- **`.dockerignore`** is aggressive — default is not enough. Exclude `.git`, `node_modules`, `__pycache__`, tests, docs, CI config, `.env*`. Verify the build context stays small: `docker build` should report "Sending build context to Docker daemon X MB" and X should be well under ~50 MB for a small project.
+- **`.dockerignore`** is aggressive — default is not enough. Exclude `.git`, `node_modules`, `__pycache__`, tests, docs, CI config, `.env*`. Verify the build context stays small. BuildKit (the default builder) reports it as a `transferring context` line, not the legacy "Sending build context to Docker daemon" message older guides tell you to look for:
+  ```bash
+  docker build --progress=plain . 2>&1 | grep 'transferring context'   # want well under ~50MB for a small project
+  ```
 - Add a CI step that verifies the built image doesn't contain `.git` or `node_modules` — regression protection.
 
 ### VERSION file
@@ -42,6 +51,7 @@ Pin these above your desk:
 - **Stage 1 — dependencies:** install only what's needed for the build and test stages.
 - **Stage 2 — test:** used by CI, not by prod. Runs the test suite inside the image.
 - **Stage 3 — production:** the image that ships. Minimal, non-root user, healthcheck.
+- **Build it once.** CI builds the production stage, tests and scans *that image*, pushes it to a registry, and every environment pulls it by digest. A second build on the server is a different artifact that nothing verified (`deploy-and-health.md`).
 - Accept `--build-arg GIT_REV` so CI can stamp the image with git metadata. **Pass `--build-arg` directly on `docker compose build`; do not rely on compose YAML `${GIT_REV:-unknown}` substitution** — it's unreliable. See `devops-gotchas.md`.
 - Run as non-root. `USER appuser` near the end of the production stage.
 
@@ -51,15 +61,15 @@ Pin these above your desk:
 - `docker-compose.prod.yml` is the blue-green production variant — separate service names (`backend-blue`, `backend-green`), same image definitions.
 - `.env.example` is committed with safe defaults. `.env` is **not** committed.
 
-### First commit to `main`
-- Once the foundation is in place, make one explicit commit to `main` establishing the repo structure. This is the anchor release-please will bootstrap from (see `ci-and-release.md` — release-please needs a Release anchor or it walks history to the beginning of the repo).
+### Release anchor
+- Once the foundation is in place, create one explicit Release on `main` (a tag plus a GitHub Release). This is the anchor release-please bootstraps from (see `ci-and-release.md` — without one it walks history to the beginning of the repo).
 
 ## Phase 0 verification (before moving on)
 
-- [ ] `develop` and `main` exist; `develop` is the default branch
-- [ ] `main` has branch protection
+- [ ] `main` is the default branch and the only long-lived one
+- [ ] `main` has branch protection, including a non-author review — and the probe above returns the protection object
 - [ ] `.gitignore` excludes the standard noise
-- [ ] `.dockerignore` is aggressive; build context is small
+- [ ] `.dockerignore` is aggressive; `transferring context` is small
 - [ ] `VERSION` file exists and all places that display version read it
 - [ ] Conventional commits enforced via commitlint
 - [ ] Last 10 commits are actually conventional

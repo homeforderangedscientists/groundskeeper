@@ -89,7 +89,7 @@ def main():
         "behind it here. Either run the verifying command now and paste its "
         "output, or restate the claim as unverified (e.g. \"should pass — "
         "not re-verified this turn\"). Evidence before assertions. "
-        "See ~/.claude/playbooks/verification.md.\n")
+        "See the verification playbook.\n")
     sys.exit(2)
 
 

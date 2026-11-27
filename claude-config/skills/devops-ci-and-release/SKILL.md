@@ -1,39 +1,25 @@
 ---
 name: devops-ci-and-release
-description: Use when setting up CI, fixing CI failures, or wiring up release automation — test/lint/scan gates, actionlint, Docker build validation, release-please or similar. Turns CI into a gate that blocks bad merges rather than theater that rubber-stamps them.
+description: Use when designing CI gates or wiring release automation — workflow lint and security lint, least-privilege permissions, SHA-pinned actions, real-dependency tests, scans, build-once-push-by-digest, release-please and its token. For watching a PR's checks and fixing a red run, the harness built-in does that.
 ---
 
 # DevOps CI and Release
 
-Load `~/.claude/playbooks/ci-and-release.md` for the full skeleton and rules.
+The rules, the job graph, the release flow, and the verification checklist are in `${CLAUDE_PLUGIN_ROOT}/playbooks/ci-and-release.md`. Read it before acting. This file restates none of them.
 
 ## Apply when
 
-- Setting up CI for a new project
-- A CI job is failing and you need to diagnose / fix
-- Release automation isn't wired up (manual version bumps, manual changelogs)
-- Someone says "just merge it, the CI check is flaky"
+- Setting up CI for a new project, or adding a gate
+- Wiring release automation (manual version bumps, manual changelogs, a Release that never triggers a deploy)
+- Reviewing workflow files for what their tokens can do
+- Someone says "just merge it, the check is flaky" — a gate people ignore is worse than no gate; fix it or remove it
 
-## CI as a gate, not theater
+For babysitting a specific pull request — watching checks, fixing failures, resolving conflicts — use the harness's own PR-watching command (`/steward` in Claude Code). This skill is about which gates exist and what each one proves.
 
-Every gate in CI must answer a specific claim and fail loudly when the claim breaks:
+## Order of work
 
-- **test** — unit + integration, ideally with race detection if the language supports it
-- **lint** — code style, dead code, obvious bugs
-- **scan** — secrets, vulnerable dependencies, license violations (pre-merge, the harness's built-in `/security-review` covers the branch diff; the CI gate is what makes scanning non-negotiable)
-- **actionlint** — validates the CI workflow files themselves (catches bash-in-yaml bugs before they hit main)
-- **docker build** — if the project ships a container, CI builds it. A Dockerfile that doesn't build is the same as code that doesn't compile.
-
-If a gate is flaky, fix the gate or remove it. A gate people ignore is worse than no gate — it teaches the team that CI is advisory.
-
-## Release automation
-
-- **release-please** (or equivalent) reads conventional commits, generates a release PR, writes the changelog. Merging the release PR cuts the tag.
-- **VERSION file** updated automatically on release merge. The app reads it at runtime so deploy verification can confirm it's running the version you just released.
-- **Release notes come from commit messages** — which is why `feat:`/`fix:` discipline matters.
-
-## Common traps
-
-- Pinning `actions/*` versions to tags (floating) instead of SHAs (reproducible)
-- Running `docker build` in CI but not pushing — the image ran, but the registry doesn't have it
-- Release-please can't create PRs without write permissions — `GITHUB_TOKEN` scope is a silent failure mode. See `devops-gotchas` for the full list.
+1. Read the playbook. For each gate, be able to say the one claim it tests.
+2. Survey the existing workflows: triggers, `permissions:` blocks, pinned vs floating actions, which token the release step uses, whether the image CI tests is the image that deploys.
+3. Report gaps against the playbook's checklist; close them in order, workflow lint first.
+4. Before touching release tokens or repository settings, load `devops-gotchas` entries 1, 11, 12 and the self-approval section of the playbook. Those are shared-state changes: confirm first (`trust-boundaries`).
+5. Prove the release path end to end once, and paste the evidence.

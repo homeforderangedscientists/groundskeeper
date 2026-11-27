@@ -1,6 +1,6 @@
 # Verification Before Completion
 
-**Prereq skill:** `superpowers:verification-before-completion` enforces the gate: run the command, paste the output, don't claim done without evidence. This playbook adds the *why* (tests ≠ feature), *where* (environment that matters), and *what to verify* (health checks, infrastructure migrations). See `prereqs.md`.
+**Companion skill:** `superpowers:verification-before-completion` enforces the gate: run the command, paste the output, don't claim done without evidence. This playbook adds the *why* (tests ≠ feature), *where* (environment that matters), and *what to verify* (health checks, infrastructure migrations). See `prereqs.md`.
 
 > **Load-bearing.** Paired with `retros.md`. Every other discipline in these playbooks fails the same way when verification is sloppy: confidently, in production.
 
@@ -19,11 +19,11 @@
 **How to apply:** When a value crosses a boundary (middleware→formatter, env→orchestrator→container, service→sidecar), the plan includes a wire-level integration task as a first-class step: run the real stack, capture the actual emitted artifact, compare to the claim. Not extra credit — the only layer that can answer the question.
 
 ### Evidence before assertions. Always
-This is the core gate in `superpowers:verification-before-completion` — load that skill for enforcement. The playbook-level point: prose summaries of test results ("tests pass") are indistinguishable from hallucinated test results. Paste the command and its output, or it didn't happen. The loudest case — a success claim in a turn where *no command ran at all* — is enforced at the harness layer by the groundskeeper install's `verification-nudge.sh` Stop hook; if it fires, run the verifying command or restate the claim as unverified.
+This is the core gate in `superpowers:verification-before-completion` — load that skill for enforcement. The playbook-level point: prose summaries of test results ("tests pass") are indistinguishable from hallucinated test results. Paste the command and its output, or it didn't happen. The loudest case — a success claim in a turn where *no command ran at all* — is enforced at the harness layer by the groundskeeper `verification-nudge` Stop hook; if it fires, run the verifying command or restate the claim as unverified.
 
 ### Evidence of the *wrong claim* is still theater
 **Why:** A green check is only evidence for the specific claim it tests. "180 unit tests passed" is evidence that 180 unit tests passed — not that the feature works, the component renders, the cache-hit path fires, or the touch event reaches the handler. Evidence that answers the wrong question is dangerous precisely because it *looks* authoritative.
-**How to apply:** Before accepting any successful output, name the claim the evidence actually supports. If that claim isn't "the feature works," you haven't verified the feature. A unit test proving the data layer is correct is not proof that the cache-hit path fires; run the cache-hit path in a real browser.
+**How to apply:** Before accepting any successful output, name the claim the evidence actually supports. If that claim isn't "the feature works," you haven't verified the feature. A unit test proving the data layer is correct is not proof that the cache-hit path fires; run the cache-hit path in a real browser. *Clause:* **the thing verified must be the thing shipped.** A scan and a start-test on the image CI built say nothing about a second image rebuilt on the server from the same commit — different build, different layers, different day's base image. Promote one artifact by digest (`deploy-and-health.md`).
 
 ### Verify in the environment that matters
 **Why:** Local-passing + CI-failing is the single most expensive failure mode in most projects' histories. Cache backends differ. Databases differ. Node versions differ. Serialization paths differ. "Local green" only proves the code works against the specific lies your laptop tells.
@@ -54,6 +54,7 @@ This is the core gate in `superpowers:verification-before-completion` — load t
 - *Unit tests verify the contract at the unit's edge. Delivery happens past the edge — go look at the wire.*
 - *An unobserved observer is a prop. Fire a test flare through it now and then.*
 - *When the second fix fails the same way as the first, stop fixing and start diagnosing.*
+- *Scan one artifact, ship another, and the scan verified nothing. What was verified must be what shipped — by digest.*
 
 ## See also
 

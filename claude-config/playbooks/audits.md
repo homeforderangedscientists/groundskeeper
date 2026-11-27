@@ -6,7 +6,7 @@
 
 ### Schedule audits on purpose
 **Why:** Feature work, bug reports, and tests organize attention around changes and complaints. The security hole nobody exploited, the UX seam users route around, the claim nobody re-checked — none of those generate either. Case-study evidence: a scheduled security audit surfaced fifteen issues a year of review walked past; a visual audit produced six UX fixes nothing else found; both out-delivered the feature release before them.
-**How to apply:** Put audits on the release calendar as first-class themed cycles with their own retros. One surface per audit: security, visual (both themes, both form factors), docs-truth, accessibility. The audit *is* the release, not a rider on one.
+**How to apply:** Put audits on the release calendar as first-class themed cycles with their own retros. One surface per audit: security, visual (both themes, both form factors), docs-truth, accessibility. The audit *is* the release, not a rider on one. *Clause:* **"on the calendar" should mean a scheduler, not an intention.** The seam-diffing fleet below is report-only and needs no judgment to start, so it is exactly the shape of work an unattended run does well: a scheduled agent task (Claude Code's `/schedule`), or a CI cron job, that runs the fleet monthly and files what it finds. The reading stays human. Give the scheduled run read-only credentials — it reads the whole repo and its docs, which is untrusted-input territory (`trust-boundaries.md`).
 
 ### Claims must be downstream of code, not upstream
 **Why:** Public claims — privacy policies, marketing copy, READMEs — get written aspirationally, and the implementation never catches up while the claim accrues liability. Case study: a policy claiming paid-tier backups (never purchased), no third-party requests (a font CDN on every page), and an analytics provider (never installed) — *"aspirational privacy text is a liability for exactly as long as it's unimplemented."*
@@ -22,7 +22,7 @@
 
 ## The audit fleet template
 
-Dispatch in parallel, report-only, isolated checkout:
+Dispatch in parallel, report-only, isolated checkout. `workflows/audit-fleet.js` is this template as a saved workflow script — four auditors, then a pass in which a second agent tries to refute each finding, most severe first, up to a cap (it says how many it left unchallenged). It does not de-duplicate across auditors; that is still part of the synthesis:
 
 1. **Docs-vs-code** — every claim in README/docs/policy: still true? Command output or citation per claim.
 2. **Security posture** — protections list + probe each; defaults direction; secrets in history; header/comment claims grepped against consumers.
@@ -37,6 +37,7 @@ Each agent returns ~1–2k words; human synthesizes to one screen; everything fo
 - *Publish what the system does. If you want to publish something better, build it first.*
 - *The code is watched by the loop; the seams are watched by nobody. Send the fleet down the seams.*
 - *A gate you've never rattled is scenery. Rattle every gate on a schedule.*
+- *An audit nobody scheduled is an audit nobody ran. Give the calendar entry a cron line.*
 
 ## See also
 

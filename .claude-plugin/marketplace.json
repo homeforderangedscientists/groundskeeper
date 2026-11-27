@@ -1,0 +1,14 @@
+{
+  "name": "groundskeeper",
+  "description": "Groundskeeper \u2014 the engineer + agent playbook, as a Claude Code plugin.",
+  "owner": {
+    "name": "Home for Deranged Scientists"
+  },
+  "plugins": [
+    {
+      "name": "groundskeeper",
+      "source": "./claude-config",
+      "description": "The engineer + agent playbook: evidence-first skills, role-bound agents, and guard hooks."
+    }
+  ]
+}
