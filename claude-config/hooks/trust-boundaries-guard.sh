@@ -29,6 +29,12 @@ RM_FORBIDDEN = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*",
                 ".git", ".git/", "*", ".."}
 
 
+# git global options that consume the next token (the `--opt=value` spellings
+# are a single token and need no entry).
+GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                       "--config-env", "--super-prefix"}
+
+
 def command_string(data):
     """Pull a shell command out of the payload without trusting the tool name.
 
@@ -64,12 +70,15 @@ def segments(command):
 def check_git_push(tokens):
     if "git" not in tokens:
         return None
-    try:
-        if tokens[tokens.index("git") + 1] != "push":
-            return None
-    except IndexError:
+    # Skip git's global options to find the subcommand: `git -C dir push -f`
+    # and `git -c k=v push -f` are the same push, and the first is how an
+    # agent working outside its cwd usually spells it.
+    i = tokens.index("git") + 1
+    while i < len(tokens) and tokens[i].startswith("-"):
+        i += 2 if tokens[i] in GIT_OPTS_WITH_VALUE else 1
+    if i >= len(tokens) or tokens[i] != "push":
         return None
-    args = tokens[tokens.index("git") + 2:]
+    args = tokens[i + 1:]
     for a in args:
         if a in ("--force", "-f", "--mirror"):
             return f"git push {a}"
