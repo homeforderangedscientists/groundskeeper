@@ -21,6 +21,8 @@
 - **At the end of any unit of work that took more than a day**, even if nobody calls it a release.
 - **Immediately after any surprise** — a major incident, a near-miss, a debugging session that went sideways, a deploy that rolled back, a test that failed in a way that made you say "huh." Catch it while the context is hot.
 
+**Write it when the release ships, not when the cycle feels finished.** A case study held its retro for a switch-on that was still a day away, and the retro had to be asked for. What hasn't happened yet goes in the retro as *what we had not seen*; when it happens, amend the retro.
+
 Do **not** write retros on calendar intervals divorced from the work ("weekly retros regardless of whether anything happened"). A retro with nothing to say is worse than no retro — it teaches the team that retros are performance, not learning.
 
 ### A retro has an anatomy. Use it as a scaffold, not a template

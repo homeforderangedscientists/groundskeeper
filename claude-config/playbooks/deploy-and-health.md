@@ -69,6 +69,16 @@ jq -n \
 **Why:** The worst time to find out Docker isn't running is after you've killed the active color. Preflight catches environment problems before they matter.
 **How to apply:** Before any substantive work, verify: Docker is running; disk space above a threshold (5 GB minimum); env file exists and has required vars (**read the list of required vars from the compose file itself**, so the list is always current — a hardcoded checklist goes stale). Exit non-zero with a clear message on any failure.
 
+### A new gate must be one the live system can pass
+*Source: one case study's retro, 2026-05-31. Recorded here 2026-12-20, with the rule above it.*
+**Why:** A case study tightened its backup preflight from "the directory exists" to "a backup from the last 48 hours exists" — correct, and unpassable on the one server that mattered, where the backup cron had never been installed. The next deploy would have aborted. The tempting fix is to soften the check back into theatre.
+**How to apply:** When a new gate assumes a precondition, probe the live system for that precondition before merging the gate. If it is missing, make the pipeline establish it, idempotently, ahead of the gate (install the cron, take the first backup), and leave the gate strict. This is the same shape as *The Guard That Came Before the Secret* (`devops-gotchas.md` #18): walk what the check needs before the check lands.
+
+### Migrate after the build, snapshot first
+*Applies wherever the deploy runs schema migrations against a database it cannot rebuild.*
+**Why:** A case study's deploy migrated the database, then built. On a bad afternoon a failed build would have rolled the code back and left the new schema facing old code, with no snapshot to return to; the container entrypoint, meanwhile, swallowed a failed migration with `|| echo "Warning…"` and would have served traffic against a half-migrated database. Found in review, closed before it happened.
+**How to apply:** Nothing touches the database until an artifact exists that passed its checks. Then: snapshot; migrate; start the new code; switch traffic. In the blue-green sequence below, snapshot and migrate sit between pulling the verified digest (step 1) and starting the new color (step 2), because the new color's health check and smoke test need the new schema. A build failure then never reaches the database. The log prints the snapshot's path and the exact restore command. A migration failure stops the deploy and is never swallowed. Keep migrations additive where you can, so the previous release runs against the new schema and a code rollback needs no database change; say in the release notes when that holds.
+
 ## Health endpoints (both tracks)
 
 ### The two-endpoint split
@@ -91,6 +101,52 @@ jq -n \
 ### Rate limits and body-size limits on every public endpoint
 **Why:** Unauthenticated rate limits protect against abuse before auth is even invoked. Body size limits protect against DoS via large uploads. Neither matters until it matters, at which point you wish you'd installed them weeks ago.
 **How to apply:** Rate-limit every public endpoint, not just the authenticated ones. Body size limits on POST/PUT. These are middleware at the framework layer, not application-level checks. They are protections, so they get probes (`audits.md`): a post-deploy request burst that must come back `429`, and an oversized body that must come back `413`.
+
+## Switching a feature on
+
+*Written from a self-managed host (Track A). On Track B the same questions go to the platform's environment settings: what a change costs, and what a rollback restores.*
+
+*Source: one case study's operator guide and retro, December 2026. Recorded here 2026-12-20.*
+
+A feature that ships behind a flag is deployed twice: once as code, once as a setting. The second deploy has no pull request, no CI run, and usually a person at a root shell. Treat it as a deploy.
+
+### Ship it switched off, and know what that proves
+**Why:** Deploying with the flag off proves the off state and the rollback target. It proves nothing about on. The day a case study's feature shipped, what it knew about the feature in production was that thirteen new routes answered 404.
+**How to apply:** The release that carries the feature deploys with it off, and its verification confirms the off state from the public URL (the routes answer as if absent; nothing else changed). The switch-on gets its own verification list written in advance: what each route answers once on, and a real user flow. Turning it off again is the same procedure as turning it on. Rehearsing on, off, on at the first switch-on is the full proof; the case study's guide prescribed it and the switch-on skipped it, on the reasoning that off was the same edit and deploy. If off has never been exercised from the on state, say so in the runbook.
+
+### Prove how a setting reaches the running process
+**Why:** "Edit the env file and reload" is a belief about your stack. In a case study the build copied the env file into the artifact, so a reload kept the old value, changing a flag needed a full deploy, and rolling back to an older release also brought back that release's flag and keys (`devops-gotchas.md` #34).
+**How to apply:** Before writing the runbook, trace the setting from the file to the process: which file, read when (build, start, or per request), by what. Prove it with a harmless value on the real artifact. Then the runbook states plainly what a change costs (reload, restart, or full deploy) and what a rollback does to settings.
+
+### A runbook says which of its steps were never tried
+**Why:** A runbook written from the repo describes the server the repo imagines. The case study's guide marked each step it could not try against the real server as *(not checked)*; the switch-on then found the site file under a different name than guessed, and corrected the guide from what the server showed.
+**How to apply:** Mark every step that has not been run against the real target, in the text, at the step. After the procedure is run for real, correct the runbook from the server's actual answers, record the date it was followed, and remove the marks that no longer apply. Each step that changes something is followed by the command that shows it changed and the output to expect.
+
+### Secrets go in without being seen, and are checked before any deploy
+**Why:** A pasted key lands in the scrollback, the shell history, and the agent's transcript. And a malformed line in an env file the deploy sources fails the deploy, or worse, the start.
+**How to apply:** Generate secrets on the target and append them straight to the env file, so they never reach the screen, the shell history, or the transcript (`trust-boundaries.md`). Copy the file first, keep the copy as private as the original, and delete it once the change is proven. Guard the append against a file with no trailing newline. Then validate with the same loader the deploy uses (if the deploy sources the file, source it) and a check that prints a verdict and nothing secret. With the feature on and a secret missing or broken, the app refuses to start and preflight refuses to deploy, each naming the reason and never the value.
+
+### A config file the deploy doesn't install is documentation
+**Why:** A case study's deploy script never installed the reverse-proxy config from the repo. Five changes to it were merged, reviewed, and deployed over ten months, and none reached the server: the live file had no rate limits and no `Strict-Transport-Security`. A security review of that same release had counted the proxy's rate limit as a layer of defence. That layer was a file in git.
+**How to apply:**
+- For every config file in the repo that lives outside the deployed artifact (proxy config, cron tables, systemd units, firewall rules), answer: what installs it? If the answer is "someone, by hand", it is unverified until diffed.
+- Diff the server's copy against the repo's, at audit time and before relying on it in any risk decision (`audits.md` — the seam is repo vs server). Better: have the deploy install it, or at least compare and warn.
+- **Diff before you overwrite.** The expected one-block change can be months of changes. Read the diff for edits made on the server that would be lost, for assumptions about the running system (which address the upstream listens on), and for anything clients remember after you roll back (an HSTS header with `includeSubDomains` lasts a year in every browser that saw it).
+- Back up, copy, run the config test, reload, then check the public URL.
+
+## It comes back on its own
+
+*Written from a self-managed host. On a platform the restorer is the platform's; the external monitor rule holds everywhere.*
+
+*Source: one case study's incident retros, 2026-06-19 and 2026-08-15. Recorded here 2026-12-20.*
+
+### Saved state needs a restorer, proven by taking the service down once
+**Why:** A case study's process manager saved its process list one minute before a host reboot. Nothing was installed to read that list at boot (`devops-gotchas.md` #31). The proxy came back, the database came back, the app did not, and every visitor got a 502 for 39 days. The same project had earlier run certificate renewal nightly for a month without it once succeeding (#26).
+**How to apply:** List every "it restarts / renews / backs itself up" belief the system rests on. For each, find the two halves: the saved state and the thing that acts on it. Then prove the pair by taking the service down on purpose, at a time you chose, through the same path a real failure takes: stop the process and let the init system start it; run the renewal as a dry run with the real server up; restore a backup somewhere. A reboot test on a quiet evening is the full version. Ten seconds of scheduled downtime is the cheapest probe there is. Attach the probe to the belief (`audits.md` — *Probe the gate*).
+
+### Watch the response a visitor gets, before any component
+**Why:** After the certificate outage the case study built a careful watcher for the served certificate. It stayed green, correctly, through the 39-day 502: the certificate was fine. Both multi-week outages shared one cause that was neither TLS nor the process manager: nothing checked the site the way a visitor sees it. Server load near zero looked like health.
+**How to apply:** The first monitor on any service is external, requests the public URL, and alerts a human on anything but the expected response. It sits upstream of every failure you have had and every one you haven't imagined: expired certificate, dead process, full disk, wedged database. Component watchers come after it, never instead of it. Record the gap between *broke* and *noticed* in every incident retro; that number is what monitoring exists to shrink.
 
 ## Atomic platform deploy (Track B)
 
@@ -128,7 +184,11 @@ Before calling any deploy done:
 - [ ] `/api/v1/health` returns full JSON with real `git_sha`, `image_digest`, and dependency status
 - [ ] Rate-limit and body-size probes return `429` / `413` against the public URL
 - [ ] Frontend footer shows version + git SHA
-- [ ] UptimeRobot or equivalent monitors `/health`
+- [ ] An external monitor requests a public URL that the app itself must answer (a path the proxy alone can satisfy doesn't count), and its alert reaches a human (send a test)
+- [ ] Every config file outside the artifact has a named installer, or a dated diff against the server
+- [ ] Each "comes back on its own" belief (process manager at boot, cert renewal, backups) has been proven by a deliberate take-down or dry run
+- [ ] Migrations run after the build and after a snapshot; a migration failure stops the deploy
+- [ ] Flagged features: off state verified from the public URL; the runbook states what a setting change costs and marks untried steps
 - [ ] Error monitor is configured with `release=<git_sha>`
 
 ## See also
@@ -137,3 +197,5 @@ Before calling any deploy done:
 - `verification.md` — the general rule behind the deploy verification discipline
 - `ci-and-release.md` — what `deploy.yml` was triggered by, and where the digest comes from
 - `plan-quality.md` — cross-system ordering ("The Guard That Came Before the Secret")
+- `agent-access.md` — the feature whose switch-on produced the *Switching a feature on* rules
+- `audits.md` — probing the gates and diffing the seams this playbook names

@@ -63,12 +63,13 @@ Codex has its own plugin format as of mid-2026. Groundskeeper does not ship one 
 
 ## What is in it
 
-**Playbooks** (`claude-config/playbooks/`, 18 plus an index and a dependency manifest):
+**Playbooks** (`claude-config/playbooks/`, 19 plus an index and a dependency manifest):
 
 - `mental-models.md`, `models-and-harnesses.md`, `model-calibration.md`, `workspace.md`, `memory-and-skills.md` — how to work with a coding agent, and what to change when the model does
 - `the-loop.md`, `plan-quality.md`, `verification.md`, `retros.md` — the development cycle, weighted by risk
 - `trust-boundaries.md`, `diagnosis.md`, `failure-modes.md`, `parallel-agents.md` — authority, debugging, recovery, fan-out
 - `audits.md` — finding what nobody filed a bug about
+- `agent-access.md` — giving an agent a door into an app you run (MCP + OAuth)
 - `pipeline-foundation.md`, `ci-and-release.md`, `deploy-and-health.md`, `devops-gotchas.md` — making the pipeline boring
 
 **Skills** (`claude-config/skills/`). Each says when to load its playbook and what order to work in, and the playbook is the authority. Most skills restate nothing; a few (`trust-boundaries`, `verification-semantics`, `parallel-agents-topology`) keep a short checklist of their own, which is the one place the two can still drift.
@@ -77,6 +78,7 @@ Codex has its own plugin format as of mid-2026. Groundskeeper does not ship one 
 - `two-model-loop`, `plan-quality-rubric`, `parallel-agents-topology` — routing and planning for consequential work
 - `recite-and-grill`, `cycle-inception`, `retro-discipline`, `retrospective`, `memory-hygiene` — opening and closing a cycle
 - `devops-pipeline-foundation`, `devops-ci-and-release`, `devops-deploy-and-health`, `devops-gotchas`
+- `agent-access` — building or switching on MCP + OAuth access for an agent
 - `groundskeeper-doctor` — probes the install itself
 
 **Role agents** (`claude-config/agents/`): `gk-planner` and `gk-reviewer` on the planner tier and read-only by construction; `gk-executor` on an executor tier. The `two-model-loop` skill works out which seat the main session is in and routes accordingly. Re-point a role by editing its `model` line — and when a vendor ships a new generation, re-check what each tier name *means* before bumping a number (`model-calibration.md`).

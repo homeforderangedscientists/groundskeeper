@@ -52,6 +52,15 @@ Because build, scan, and deploy are jobs of one workflow run, "the release carri
 **Why:** Bundle sizes grow silently. Lighthouse scores degrade silently. Accessibility violations slip past visual review. Each is a gate you either install or get bitten by later.
 **How to apply:** A bundle-size assertion on every frontend build, failing if the main bundle exceeds a budget. Lighthouse CI with explicit score thresholds (performance, accessibility, best-practices, SEO). `axe-core` accessibility tests in the E2E suite, failing on violations. `@testing-library/user-event` for interaction tests, Playwright for cross-device E2E, at least one touch-device profile.
 
+### Rehearse CI with CI's own names
+*Source: one case study's retro, December 2026. Recorded here 2026-12-20, with the rule below it.*
+**Why:** A case study ran every CI step on a clean copy before asking for the merge. All green; the merge was approved; CI failed. A late fix had tightened a guard test to require a database name ending in `_test`. The rehearsal used such a database; CI's schema-drift job used one with a different name. The rehearsal passed because the rehearsal wasn't the play. (The same rehearsal did catch a coverage floor miss. One for two.)
+**How to apply:** A pre-merge rehearsal reads its commands, job by job, from the workflow file: same environment variables, same service names, same database names, same Node or Python version. Anything the rehearsal chose for itself is an assumption under test, not the pipeline. Better still, run the workflow itself on the branch (a pull request, `workflow_dispatch`, or a local runner). This is `verification.md` — *Verify in the environment that matters* — with the reminder that names are part of the environment.
+
+### A fix wave is a change. Review it as hard as the bug
+**Why:** In the same case study, the security fix for a rate-limit gap added a limiter keyed on a value the caller supplies, which a caller could vary per request: 400 of 400 requests passed. The regression was written by the fix. Later a small fix to a test, made while `main` was red, was merged with no reviewer at all and became the only line on `main` that cycle nobody but its author had read.
+**How to apply:** Every fix round gets a re-review scoped to what it changed, with the question "what did this fix make possible?" asked of each change. Cap the rounds, and when a round introduces a new defect, say so in the record. A fix merged without review, however small, is named in the retro as exactly that.
+
 ## The CI job graph (what runs when)
 
 ```

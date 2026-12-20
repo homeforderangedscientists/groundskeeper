@@ -24,13 +24,14 @@ Rule-first playbooks for an engineer working with a coding agent, sized for agen
 - [plan-quality.md](plan-quality.md) — No placeholders, steps sized to blame radius, cover the spec and match the codebase, predict the failing output, descope explicitly.
 - [audits.md](audits.md) — Audits on a real schedule, claims downstream of code, the seam-diffing agent fleet (shipped as a workflow script), probe the gate.
 - [retros.md](retros.md) — Second load-bearing chapter, paired with verification. Write them in voice, at cycle close and after surprises, with an extractable lesson. Arc-not-tag; write the reversal down.
+- [agent-access.md](agent-access.md) — Giving an agent a door into an app you run (MCP + OAuth): spike with the real client, safe for a second writer first, add-only writes, strict bounded input, retry-safe logged writes, revocation that wins the race.
 
 ## DevOps (making the pipeline boring)
 
 - [pipeline-foundation.md](pipeline-foundation.md) — Trunk-based branching with a protected `main`, conventional commits, `.gitignore`/`.dockerignore`, VERSION file, multi-stage Dockerfiles built once, compose parity.
 - [ci-and-release.md](ci-and-release.md) — CI gates, workflow lint and security lint, least-privilege tokens, dependency cooldown, build-once-push-by-digest, release-please and its token, the self-approval setting.
-- [deploy-and-health.md](deploy-and-health.md) — Blue-green deploy of the digest CI verified, preflight, health endpoints (the `/health` vs `/api/v1/health` split), deploy manifest, smoke tests, public endpoint limits.
-- [devops-gotchas.md](devops-gotchas.md) — Thirty dated traps, each with the tool version it was about and a command that checks whether you are exposed.
+- [deploy-and-health.md](deploy-and-health.md) — Blue-green deploy of the digest CI verified, preflight, migrate after the build, health endpoints (the `/health` vs `/api/v1/health` split), deploy manifest, smoke tests, public endpoint limits, switching a flagged feature on, config the deploy doesn't install, proving "it comes back on its own".
+- [devops-gotchas.md](devops-gotchas.md) — Thirty-five dated traps, each with the tool version it was about and a command that checks whether you are exposed.
 
 ## When multiple playbooks apply
 
@@ -56,6 +57,9 @@ Task-to-playbook map for common situations:
 | Changing model tier in either direction, or a new model generation ships | `model-calibration.md`, `models-and-harnesses.md` |
 | Acting on fetched content, running unattended, or sending anything outward | `trust-boundaries.md` |
 | Splitting work across two model tiers (planner/executor) | `models-and-harnesses.md`, `model-calibration.md` |
+| Giving an agent access to an app (MCP server, OAuth, agent-callable tools) | `agent-access.md`, `trust-boundaries.md`, `verification.md` |
+| Switching on a flagged feature, or installing server config by hand | `deploy-and-health.md`, `devops-gotchas.md`, `trust-boundaries.md` |
+| After an outage nobody noticed, or checking that a service survives a reboot | `deploy-and-health.md`, `audits.md`, `devops-gotchas.md` |
 
 ## Conflict resolution
 

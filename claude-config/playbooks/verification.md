@@ -31,7 +31,12 @@ This is the core gate in `superpowers:verification-before-completion` — load t
 
 ### Health checks must check health — and observability must be observed
 **Why:** A 200 from `/health` doesn't mean the database is reachable — it means nginx is awake. A health check that can't detect a downed dependency is a status check cosplaying as a health check, and the worst thing it can do is succeed during an outage.
-**How to apply:** Health checks must verify actual dependencies (DB ping, Redis ping, downstream reachability) and return them in the response body, with the build SHA, so verifiers can confirm they hit the right endpoint and the right version. **Split status from health** — a lightweight `/health` for load balancers, a full `/api/v1/health` for deploy verification. See `deploy-and-health.md`. **And verify the observability observes:** a case study's error tracker was CSP-blocked into silence for five releases — the security release disarmed the smoke alarm. Fire a deliberate test error through the pipe periodically; nothing downstream of a dead instrument ever complains.
+**How to apply:** Health checks must verify actual dependencies (DB ping, Redis ping, downstream reachability) and return them in the response body, with the build SHA, so verifiers can confirm they hit the right endpoint and the right version. **Split status from health** — a lightweight `/health` for load balancers, a full `/api/v1/health` for deploy verification. See `deploy-and-health.md`. **And verify the observability observes:** a case study's error tracker was CSP-blocked into silence for five releases — the security release disarmed the smoke alarm. Fire a deliberate test error through the pipe periodically; nothing downstream of a dead instrument ever complains. **And watch the door, not just the locks:** a watcher on one component (the certificate, the disk) stays green through every failure of the others; the first monitor is an external request for the response a visitor gets (`deploy-and-health.md` — *It comes back on its own*).
+
+### A repair asserts the state it meant to change, not its own exit code
+*Source: one case study's incident retro, 2026-06-19. Recorded here 2026-12-20.*
+**Why:** A step that succeeds by doing nothing exits 0. A case study shipped a corrected certificate setup script, ran it, got success, and the renewal still failed the same way: the tool judged the live certificate "not yet due", took no action, and left the stored setting it was meant to rewrite untouched (`devops-gotchas.md` #35). The incident ended when a config file was read back, not when a command succeeded.
+**How to apply:** After any step meant to change persisted state (a config rewrite, a migration, a flag, a rotated key), read the state back and compare it to what you intended: `grep` the file, query the row, request the endpoint. For idempotent scripts, be able to tell "already correct" from "skipped" in the output. Then run the thing the repair was for (the dry-run renewal, the restart) and watch it succeed.
 
 ## The verification checklist (before claiming done)
 
@@ -54,6 +59,8 @@ This is the core gate in `superpowers:verification-before-completion` — load t
 - *Unit tests verify the contract at the unit's edge. Delivery happens past the edge — go look at the wire.*
 - *An unobserved observer is a prop. Fire a test flare through it now and then.*
 - *When the second fix fails the same way as the first, stop fixing and start diagnosing.*
+- *An exit code says the command finished. Read the state back to learn what it did.*
+- *A green watcher on the wrong door is still an unwatched building.*
 - *Scan one artifact, ship another, and the scan verified nothing. What was verified must be what shipped — by digest.*
 
 ## See also

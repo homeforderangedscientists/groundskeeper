@@ -1,6 +1,6 @@
 ---
 name: devops-deploy-and-health
-description: Use when wiring up deploys, writing health endpoints, or verifying a release in production — blue-green deploy from the image digest CI verified, preflight checks, the /health vs /api/v1/health split, deploy manifest, smoke tests, rollback.
+description: Use when wiring up deploys, writing health endpoints, or verifying a release in production — blue-green deploy from the image digest CI verified, preflight checks, the /health vs /api/v1/health split, deploy manifest, smoke tests, rollback — and when switching on a flagged feature, installing server config by hand, or checking that a service comes back after a reboot.
 ---
 
 # DevOps Deploy and Health
@@ -13,6 +13,8 @@ The deploy sequence, the health endpoint contract, the manifest, and the verific
 - Writing or fixing a health endpoint
 - A deploy "succeeded" but the feature is broken
 - You need to prove which version is running in production
+- A flagged feature is about to be switched on, or a config file is about to be copied onto a server
+- An outage went unnoticed, or nobody has watched the service come back from a reboot
 
 ## Order of work
 
