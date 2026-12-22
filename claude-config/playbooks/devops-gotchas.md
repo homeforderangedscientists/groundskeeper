@@ -1,6 +1,6 @@
 # DevOps Gotchas
 
-> Thirty-five traps from the DevOps playbook's Hall of Fame. Severity legend: 🟥 will ship you, 🟧 will burn an afternoon, 🟨 good to know.
+> Thirty-seven traps from the DevOps playbook's Hall of Fame. Severity legend: 🟥 will ship you, 🟧 will burn an afternoon, 🟨 good to know.
 
 **Every entry is a dated belief.** A gotcha is a claim about someone else's software on the day it bit. Tools change; the claim does not update itself; and this file is loaded with the authority of a playbook. So each entry ends with a provenance line:
 
@@ -89,6 +89,12 @@ Newer client versions construct a realtime client at import; serverless Node run
 **Fix:** `pm2 startup systemd -u <user> --hp <home>` as root, `pm2 save` as the user, then rehearse the boot path (see #33) and confirm the health endpoint answers.
 
 *Recorded 2026-08-15 in the case study's retro, 2026-12-20 in this file · Bound to: PM2 under systemd, PM2 version not recorded · Check: `systemctl is-enabled pm2-<user>` must print `enabled`. Read-only. The kill-and-start rehearsal in #33 is the proof, and it takes the app down: run it at a time you chose, never as an unattended check.*
+
+### 36. A skipped required check counts as passed 🟥
+On GitHub, a required status check whose job was skipped by its `if:` reports success, so the pull request can merge. Useful on purpose (a docs-only change skips the test job and still merges), dangerous by accident: a condition that wrongly evaluates false, or a `needs` job that failed and skipped everything after it, waves the change through. The opposite trap sits beside it: a workflow-level `paths` filter means the workflow never starts, and its required checks stay pending forever.
+**Fix:** one final gate job with `if: always()` that reads `needs.*.result` and fails unless the right jobs succeeded; make it required. Jobs that must not skip when an upstream job fails use `if: !cancelled() && ...`. See `ci-and-release.md` — *Anything that skips needs one check that cannot*.
+
+*Recorded 2026-12-22, from a case study's retro of the same week · Bound to: GitHub Actions and branch protection required checks, behaviour as documented and as observed in the case study, December 2026 · Check: `grep -nE '^\s+if:' .github/workflows/*.yml` lists every job that can skip; for each one that is a required check, name the job that fails when it skips wrongly.*
 
 ## Will burn an afternoon (🟧)
 
@@ -195,6 +201,12 @@ Certbot stores the authenticator per certificate in `/etc/letsencrypt/renewal/<n
 **Fix:** read the stored authenticator first; when it is not the one you want, force one real reissue (`--force-renewal`) through the new authenticator, then read the file back and run the dry-run renewal. The general rule is `verification.md` — *A repair asserts the state it meant to change*.
 
 *Recorded 2026-06-19 in the case study's retro, 2026-12-20 in this file · Bound to: certbot renewal config, version not recorded · Check: `grep -H authenticator /etc/letsencrypt/renewal/*.conf` shows the intended authenticator, and `sudo certbot renew --dry-run` passes with the web server running.*
+
+### 37. The `job` context does not exist in job-level `env` 🟧
+A service container published on a random host port is read with `${{ job.services.<name>.ports['<port>'] }}`. Put that in the job's `env:` block and GitHub rejects the whole workflow file, so no check runs at all. The `job` context is only available to steps.
+**Fix:** the first step writes the value to `$GITHUB_ENV` (`echo "DATABASE_URL=...${{ job.services.postgres.ports['5432'] }}/db" >> "$GITHUB_ENV"`). Pin the line with a test that reads the workflow; `actionlint` also reports the misuse.
+
+*Recorded 2026-12-22, from a case study's plan and retro of the same week · Bound to: GitHub Actions context availability, December 2026, runner 2.339.1 · Check: `actionlint` on the workflow; or `grep -n 'job\.services' .github/workflows/*.yml` and confirm each hit is inside a step.*
 
 ## Good to know (🟨)
 

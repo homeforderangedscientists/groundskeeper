@@ -1,6 +1,6 @@
 ---
 name: devops-ci-and-release
-description: Use when designing CI gates or wiring release automation — workflow lint and security lint, least-privilege permissions, SHA-pinned actions, real-dependency tests, scans, build-once-push-by-digest, release-please and its token. For watching a PR's checks and fixing a red run, the harness built-in does that.
+description: Use when designing CI gates or wiring release automation — workflow lint and security lint, least-privilege permissions, SHA-pinned actions, real-dependency tests, scans, build-once-push-by-digest, release-please and its token, skipping jobs for docs-only changes, moving checks to self-hosted runners while the deploy stays hosted. For watching a PR's checks and fixing a red run, the harness built-in does that.
 ---
 
 # DevOps CI and Release

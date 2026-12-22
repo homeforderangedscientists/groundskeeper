@@ -1,6 +1,6 @@
 ---
 name: devops-gotchas
-description: Use when a DevOps problem smells like a known trap, or before touching release tokens, deploy scripts, compose build args, BaaS keys, edge functions, cert renewal, a process manager's boot unit, or an env file a build may have copied. A catalogue of thirty-five dated traps, each with the command that checks whether you are exposed.
+description: Use when a DevOps problem smells like a known trap, or before touching release tokens, deploy scripts, compose build args, BaaS keys, edge functions, cert renewal, a process manager's boot unit, or an env file a build may have copied. A catalogue of thirty-seven dated traps, each with the command that checks whether you are exposed.
 ---
 
 # DevOps Gotchas

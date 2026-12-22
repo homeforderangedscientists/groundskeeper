@@ -29,9 +29,9 @@ Rule-first playbooks for an engineer working with a coding agent, sized for agen
 ## DevOps (making the pipeline boring)
 
 - [pipeline-foundation.md](pipeline-foundation.md) — Trunk-based branching with a protected `main`, conventional commits, `.gitignore`/`.dockerignore`, VERSION file, multi-stage Dockerfiles built once, compose parity.
-- [ci-and-release.md](ci-and-release.md) — CI gates, workflow lint and security lint, least-privilege tokens, dependency cooldown, build-once-push-by-digest, release-please and its token, the self-approval setting.
+- [ci-and-release.md](ci-and-release.md) — CI gates, workflow lint and security lint, least-privilege tokens, dependency cooldown, build-once-push-by-digest, release-please and its token, the self-approval setting, skipping jobs by change type, checks on self-hosted runners with the deploy kept hosted.
 - [deploy-and-health.md](deploy-and-health.md) — Blue-green deploy of the digest CI verified, preflight, migrate after the build, health endpoints (the `/health` vs `/api/v1/health` split), deploy manifest, smoke tests, public endpoint limits, switching a flagged feature on, config the deploy doesn't install, proving "it comes back on its own".
-- [devops-gotchas.md](devops-gotchas.md) — Thirty-five dated traps, each with the tool version it was about and a command that checks whether you are exposed.
+- [devops-gotchas.md](devops-gotchas.md) — Thirty-seven dated traps, each with the tool version it was about and a command that checks whether you are exposed.
 
 ## When multiple playbooks apply
 

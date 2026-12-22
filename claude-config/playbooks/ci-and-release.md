@@ -61,6 +61,40 @@ Because build, scan, and deploy are jobs of one workflow run, "the release carri
 **Why:** In the same case study, the security fix for a rate-limit gap added a limiter keyed on a value the caller supplies, which a caller could vary per request: 400 of 400 requests passed. The regression was written by the fix. Later a small fix to a test, made while `main` was red, was merged with no reviewer at all and became the only line on `main` that cycle nobody but its author had read.
 **How to apply:** Every fix round gets a re-review scoped to what it changed, with the question "what did this fix make possible?" asked of each change. Cap the rounds, and when a round introduces a new defect, say so in the record. A fix merged without review, however small, is named in the retro as exactly that.
 
+## Where the jobs run, and when they run at all
+
+*Source: one case study's retro, 2026-12-22 (a private repository, one contributor, a Node app deployed over SSH). Recorded here the same day. The case study had not yet read its bill, rebooted the machine, or seen a runner update itself; those are in its retro as unverified, and they are unverified here.*
+
+Hosted CI is metered. When the meter is the constraint, there are two questions, in this order: does this change need the pipeline, and does the pipeline need someone else's computers? Neither is a reason to check less.
+
+### Skip what a change cannot affect, and err in one direction
+**Why:** A one-line fix to a retrospective bought the case study a full lint, test, build, drift check and a production deploy of code that had not changed.
+**How to apply:** A first job classifies the change before any install step. If every changed file is documentation, the heavy jobs and the deploy are skipped and a small docs job runs instead. The details that carried the weight:
+- **Skip with a job-level `if:`, never a workflow-level `paths` filter.** A workflow that never starts leaves its required checks pending forever.
+- **Any error or doubt means "code".** Downstream jobs run unless the output is the exact string `false`; a failed classifier runs everything.
+- **Some docs are not docs.** Files under `docs/` that code or tests read go on an explicit exception list, with a guard test that searches the source for such paths.
+- **A push is measured from the last successful deploy,** not from the previous commit, so code that never deployed cannot hide behind a later docs-only push.
+- **A change cannot be judged by its own classifier.** A pull request's run uses the pull request's scripts. The workflow step treats any change under `.github/` or the CI scripts as code before it calls the classifier. (This closes the classifier route. A pull request that rewrites the workflow itself still runs its own version; that is what review and branch rules are for.)
+
+### Anything that skips needs one check that cannot
+**Why:** On GitHub a required check whose job was skipped counts as passed (`devops-gotchas.md` #36). That is what lets a docs-only pull request merge, and it is also how a wrongly skipped job waves a change through.
+**How to apply:** A final gate job with `if: always()` that `needs` the classifier and every job a change of that kind must pass. It succeeds only when the change was classified and the right jobs for that class report `success` (and, for docs-only, the code jobs report `skipped`). Make it a required check. Jobs that must run when the classifier itself fails use `if: !cancelled() && ...`. Keep the gate's script between markers and run it from a unit test.
+
+### Checks may run on your own machines. The deploy stays on a clean, central runner
+**Why:** The case study first moved all eight jobs to runners on a desktop. The final review pointed out what that meant: the production SSH key on a machine that runs every pull request's code with the Docker socket mounted, and a deploy over a session from a machine that may go to sleep. The engineer's answer removed a page of accepted risk: keep the deploy where it is configured, move only testing and validation. The split costs a few hosted minutes per deploy.
+**How to apply:**
+- **Runners are containers,** started and stopped by one script in the repo (`up [count]`, `down`, `status`; `status` exits non-zero when none is online). Official runner image, pinned by version, plus whatever the workflow calls that the image lacks (the case study's first plan missed `gh`, which would have silently turned the docs-only skip off). Named after the host so a second machine does not clash. Registration and removal tokens go in through the environment, never as arguments, and are never printed.
+- **A dedicated label, and no fallback to hosted runners.** With no runner online a run waits; it does not pass and it does not quietly spend hosted minutes.
+- **The deploy job, and only it, runs on a hosted runner and reads the deploy credential.** Pin this with a test that reads the workflow: it fails if the deploy moves, or if the credential or a hosted runner appears in any other job.
+- **The runner shares the machine's Docker with your dev stack.** Service containers take a random host port, and the job reaches them at `host.docker.internal`, not `localhost` (`devops-gotchas.md` #37 for where the port can be read). Two runs at once must not collide: try it.
+- **The mounted Docker socket is a written, dated, accepted risk.** Any code a job runs can control the machine's Docker. That is tolerable only where a compromised dependency is the whole threat: private repository, fork pull requests off, known contributors. On a public repository, or one that runs fork pull requests, do not do this.
+- **Size it.** The case study measured about 1.2 GB per runner at peak and allows 4 GB each; the script warns when Docker has less.
+- **Write down the way back** to hosted runners, and say whether it has been tried.
+
+### Prove the two properties that matter more than speed
+**Why:** Moving the checks changes who enforces them. "The checks still block" is a belief about branch rules and runners until a run shows it (`verification.md`, `audits.md` — *probe the gate*).
+**How to apply:** Before the move is called done, on throwaway pull requests: (1) a deliberately failing change is blocked from merging; (2) with every runner removed, a new run sits queued and the pull request stays blocked until a runner returns. No runner means "wait", never "pass". Then one docs-only change end to end, checking that production did not move.
+
 ## The CI job graph (what runs when)
 
 ```
@@ -127,6 +161,8 @@ feature branch → PR → main (checks + non-author review)
 - [ ] Docker build validates exclusions
 - [ ] The shipped image is built once, in the release workflow, and scanned, tested, and deployed by digest as jobs of that one run
 - [ ] CI failure on `main` notifies the team channel
+- [ ] If jobs skip by change type: skipping is a job-level `if:`, doubt means "run", and a required gate job that cannot pass by being skipped runs last
+- [ ] If checks run on self-hosted runners: the deploy job alone is hosted and alone reads the deploy credential (pinned by a test); a failing change and an absent runner were each shown to block a merge
 - [ ] `release-please-config.json` exists without `target-branch` at root
 - [ ] `release.yml` passes `target-branch: main` as action input
 - [ ] release-please uses a GitHub App token (or an expiring fine-grained PAT), not `GITHUB_TOKEN`
@@ -139,6 +175,6 @@ feature branch → PR → main (checks + non-author review)
 
 - `pipeline-foundation.md` — what has to be in place before CI matters
 - `deploy-and-health.md` — what `deploy.yml` triggers
-- `devops-gotchas.md` — the release-please + token traps
+- `devops-gotchas.md` — the release-please + token traps, skipped required checks (#36)
 - `trust-boundaries.md` — untrusted content and agents in CI
 - `verification.md` — the "verify in the environment that matters" rule
